@@ -19,6 +19,19 @@ const UNIT_SPRITE_WIDTH: Dictionary = {
 	"gi": 22.0, "rocketeer": 25.0, "tank": 60.0, "prism_tank": 58.0,
 	"miner": 62.0, "mcv": 76.0, "kirov": 112.0
 }
+# Unit animated sheet cell render width in pixels (includes padding for muzzle flashes/exhaust)
+const UNIT_SHEET_WIDTH: Dictionary = {
+	"gi": 46.0, "rocketeer": 48.0, "tank": 84.0, "prism_tank": 82.0,
+	"miner": 84.0, "mcv": 94.0, "kirov": 134.0
+}
+
+
+static func get_unit_sheet(id: String, team: int) -> Texture2D:
+	var key := "sheet_%s_t%d" % [id, 2 if team == 2 else 1]
+	if not _tex_cache.has(key):
+		var path := "res://assets/sprites/sheets/%s_t%d.png" % [id, 2 if team == 2 else 1]
+		_tex_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[key]
 
 
 static func get_sprite(id: String, team: int) -> Texture2D:
@@ -269,9 +282,40 @@ static func draw_building(canvas: CanvasItem, b_type: String, cell: Vector2i, si
 				canvas.draw_circle(apex + Vector2(0, -12), 4.0, Color(1.0, 0.25, 0.2, 0.85))
 
 
-static func draw_unit(canvas: CanvasItem, u_type: String, screen_pos: Vector2, facing: Vector2, team: int, cargo_ratio: float, anim_time: float) -> void:
+static func draw_unit(canvas: CanvasItem, u_type: String, screen_pos: Vector2, facing: Vector2, team: int, cargo_ratio: float, anim_time: float, heading: float = 0.785, walk_phase: float = 0.0, shoot_timer: float = 0.0, is_moving: bool = false) -> void:
 	var tc: Color = team_color(team)
 	var dir: Vector2 = facing.normalized() if facing.length_squared() > 0.001 else Vector2(1, 0.5).normalized()
+
+	var sheet: Texture2D = get_unit_sheet(u_type, team)
+	if sheet != null:
+		var fw: float = float(sheet.get_width()) / 7.0
+		var fh: float = float(sheet.get_height()) / 8.0
+		var norm_ang: float = fposmod(heading, TAU)
+		var dir_row: int = int(round(norm_ang / (PI * 0.25))) % 8
+		var col: int = 0
+		if shoot_timer > 0.0:
+			col = 5 if shoot_timer > 0.16 else 6
+		elif is_moving or u_type == "kirov":
+			col = 1 + (int(walk_phase) % 4)
+
+		var rw: float = float(UNIT_SHEET_WIDTH.get(u_type, 64.0))
+		var rh: float = rw * (fh / fw)
+		var src_rect := Rect2(float(col) * fw, float(dir_row) * fh, fw, fh)
+
+		if u_type == "kirov":
+			draw_shadow(canvas, screen_pos + Vector2(0, 4), rw * 0.30, rw * 0.11, 0.30)
+			var air_center := screen_pos + Vector2(0, -48.0 + sin(anim_time * 2.4) * 2.5)
+			var dest_air := Rect2(air_center + Vector2(-rw * 0.5, -rh * 0.52), Vector2(rw, rh))
+			canvas.draw_texture_rect_region(sheet, dest_air, src_rect)
+		else:
+			var sh_w: float = float(UNIT_SPRITE_WIDTH.get(u_type, 40.0))
+			draw_shadow(canvas, screen_pos + Vector2(0, 3), sh_w * 0.40, sh_w * 0.15, 0.38)
+			var y_anchor: float = 9.0 if u_type in ["gi", "rocketeer"] else 14.0
+			var dest_gnd := Rect2(screen_pos + Vector2(-rw * 0.5, -rh + y_anchor), Vector2(rw, rh))
+			canvas.draw_texture_rect_region(sheet, dest_gnd, src_rect)
+			if u_type == "miner" and cargo_ratio > 0.05:
+				canvas.draw_rect(Rect2(screen_pos + Vector2(-12, 9), Vector2(24.0 * clampf(cargo_ratio, 0.0, 1.0), 3)), Color(1.0, 0.84, 0.15))
+		return
 
 	var utex: Texture2D = get_sprite(u_type, team)
 	if utex != null:

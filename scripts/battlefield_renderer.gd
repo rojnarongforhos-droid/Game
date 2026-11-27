@@ -142,7 +142,13 @@ static func _draw_unit_entry(bf: Node2D, u: Dictionary, anim_t: float, is_air: b
 		bf.draw_arc(ring_pos, 15.0, 0, TAU, 20, Color(0.25, 1.0, 0.45, 0.95), 2.0)
 
 	var cargo_r: float = float(u.get("cargo", 0)) / 450.0
-	IsoUtils.draw_unit(bf, u["type"], sp, u["facing"], u["team"], cargo_r, anim_t)
+	IsoUtils.draw_unit(
+		bf, u["type"], sp, u["facing"], u["team"], cargo_r, anim_t,
+		float(u.get("heading", PI * 0.25)),
+		float(u.get("walk_phase", 0.0)),
+		float(u.get("shoot_timer", 0.0)),
+		bool(u.get("is_moving", false))
+	)
 
 	var ratio: float = clampf(float(u["hp"]) / float(u["max_hp"]), 0.0, 1.0)
 	if ratio < 0.99 or sel:

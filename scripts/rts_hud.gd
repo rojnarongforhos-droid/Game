@@ -227,16 +227,16 @@ func _populate_tab_items() -> void:
 	for item_id in items:
 		var def: Dictionary = GameData.BUILDINGS[item_id] if is_struct_tab else GameData.UNITS[item_id]
 		var card := Button.new()
-		card.custom_minimum_size = Vector2(108, 118)
+		card.custom_minimum_size = Vector2(108, 126)
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.alignment = HORIZONTAL_ALIGNMENT_CENTER
 		card.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		card.add_theme_font_size_override("font_size", 11)
+		card.add_theme_font_size_override("font_size", 12)
 		card.icon = IsoUtils.get_icon(item_id)
 		card.expand_icon = true
 		card.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		card.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		card.add_theme_constant_override("icon_max_width", 100)
+		card.add_theme_constant_override("icon_max_width", 92)
 		card.set_meta("item_id", item_id)
 		card.set_meta("is_struct", is_struct_tab)
 

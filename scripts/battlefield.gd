@@ -452,12 +452,18 @@ func spawn_unit(u_type: String, team: int, pos: Vector2) -> int:
 	var u_def: Dictionary = GameData.UNITS[u_type]
 	var uid: int = _next_id
 	_next_id += 1
+	var init_ang: float = PI * 0.25 if team == 1 else PI * 1.25
 	units[uid] = {
 		"id": uid,
 		"type": u_type,
 		"team": team,
 		"pos": pos,
-		"facing": Vector2(1, 0.5).normalized(),
+		"facing": Vector2(cos(init_ang), sin(init_ang)),
+		"heading": init_ang,
+		"target_heading": init_ang,
+		"walk_phase": 0.0,
+		"shoot_timer": 0.0,
+		"is_moving": false,
 		"hp": float(u_def["hp"]),
 		"max_hp": float(u_def["hp"]),
 		"flying": bool(u_def["flying"]),

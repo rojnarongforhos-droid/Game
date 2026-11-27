@@ -32,10 +32,31 @@ static func update_entities(bf: Node2D, delta: float) -> void:
 			dead_units.append(int(u["id"]))
 			continue
 		u["cooldown"] = maxf(0.0, float(u["cooldown"]) - delta)
+		u["shoot_timer"] = maxf(0.0, float(u.get("shoot_timer", 0.0)) - delta)
+		u["is_moving"] = false
+
 		if u["type"] == "miner":
 			_update_miner(bf, u, delta)
 		else:
 			_update_combat_unit(bf, u, delta)
+
+		# Smooth angular turning toward target_heading
+		var turn_spd: float = _get_turn_speed(u["type"])
+		var cur_h: float = float(u.get("heading", PI * 0.25))
+		var tgt_h: float = float(u.get("target_heading", cur_h))
+		var diff_h: float = wrapf(tgt_h - cur_h, -PI, PI)
+		var max_step: float = turn_spd * delta
+		if absf(diff_h) <= max_step:
+			cur_h = tgt_h
+		else:
+			cur_h += signf(diff_h) * max_step
+		u["heading"] = fposmod(cur_h, TAU)
+		u["facing"] = Vector2(cos(cur_h), sin(cur_h))
+
+		# Advance walk / tread / propeller cycle
+		if bool(u["is_moving"]) or u["type"] == "kirov":
+			var fps: float = 9.5 if u["type"] in ["gi", "rocketeer"] else 8.0
+			u["walk_phase"] = float(u.get("walk_phase", 0.0)) + delta * fps
 
 	# Cleanup destroyed units/buildings
 	for uid in dead_units:
@@ -52,6 +73,21 @@ static func update_entities(bf: Node2D, delta: float) -> void:
 			dead_buildings.append(int(b["id"]))
 	for bid in dead_buildings:
 		bf.destroy_building(bid)
+
+
+static func _get_turn_speed(u_type: String) -> float:
+	match u_type:
+		"gi", "rocketeer":
+			return 11.5
+		"tank", "prism_tank":
+			return 5.4
+		"miner":
+			return 4.8
+		"mcv":
+			return 3.8
+		"kirov":
+			return 2.6
+	return 6.0
 
 
 static func _update_miner(bf: Node2D, u: Dictionary, delta: float) -> void:
@@ -89,9 +125,14 @@ static func _update_miner(bf: Node2D, u: Dictionary, delta: float) -> void:
 		if bf.ore_grid[idx] <= 0:
 			u["miner_state"] = "idle"
 			return
+		# Face the ore patch and animate hydraulic scoop digging!
+		var ore_sp: Vector2 = IsoUtils.grid_to_screen(Vector2(oc) + Vector2(0.5, 0.5)) - IsoUtils.grid_to_screen(pos)
+		if ore_sp.length_squared() > 0.5:
+			u["target_heading"] = ore_sp.angle()
 		u["mine_timer"] = float(u.get("mine_timer", 0.0)) + delta
 		if float(u["mine_timer"]) >= 0.45:
 			u["mine_timer"] = 0.0
+			u["shoot_timer"] = 0.30
 			var take: int = mini(75, bf.ore_grid[idx])
 			bf.ore_grid[idx] -= take
 			var mult: int = 2 if bf.ore_type_grid[idx] == 2 else 1
@@ -166,13 +207,18 @@ static func _aim_and_fire(bf: Node2D, u: Dictionary, u_def: Dictionary, tgt: Dic
 	var from_sp: Vector2 = IsoUtils.grid_to_screen(u["pos"])
 	var screen_dir: Vector2 = to_sp - from_sp
 	if screen_dir.length_squared() > 1.0:
-		u["facing"] = screen_dir.normalized()
+		u["target_heading"] = screen_dir.angle()
+		# Wait until turned reasonably close toward enemy before firing!
+		var ang_err: float = absf(wrapf(float(u["target_heading"]) - float(u.get("heading", 0.0)), -PI, PI))
+		if ang_err > 0.52 and u["type"] != "kirov":
+			return
 
 	if float(u["cooldown"]) > 0.0:
 		return
 	u["cooldown"] = float(u_def["fire_rate"])
+	u["shoot_timer"] = 0.32
 
-	var muzzle: Vector2 = from_sp + (Vector2(0, -48.0) if bool(u["flying"]) else Vector2(0, -8.0))
+	var muzzle: Vector2 = from_sp + (Vector2(0, -48.0) if bool(u["flying"]) else Vector2(0, -8.0) + u["facing"] * 12.0)
 	_fire_weapon(bf, u["team"], muzzle, tgt, float(u_def["damage"]), float(u_def["splash"]), str(u_def["weapon_fx"]))
 
 
@@ -230,18 +276,30 @@ static func _step_along_path(bf: Node2D, u: Dictionary, delta: float) -> bool:
 	var next_pt: Vector2 = path[0]
 	var diff: Vector2 = next_pt - u["pos"]
 	var dist: float = diff.length()
-	var spd: float = float(GameData.UNITS[u["type"]]["speed"]) * delta
+	var base_spd: float = float(GameData.UNITS[u["type"]]["speed"])
 
-	if dist <= spd or dist < 0.05:
+	if dist < 0.05:
+		u["pos"] = next_pt
+		path.pop_front()
+		return path.is_empty()
+
+	var move_dir: Vector2 = diff / dist
+	var sp_dir: Vector2 = IsoUtils.grid_to_screen(u["pos"] + move_dir) - IsoUtils.grid_to_screen(u["pos"])
+	if sp_dir.length_squared() > 0.001:
+		u["target_heading"] = sp_dir.angle()
+
+	# Vehicles slow down slightly while making sharp turns so steering feels realistic!
+	var ang_err: float = absf(wrapf(float(u["target_heading"]) - float(u.get("heading", 0.0)), -PI, PI))
+	var turn_mult: float = 0.35 if (ang_err > 0.85 and u["type"] not in ["gi", "rocketeer"]) else 1.0
+	var step_d: float = base_spd * turn_mult * delta
+	u["is_moving"] = true
+
+	if dist <= step_d:
 		u["pos"] = next_pt
 		path.pop_front()
 		return path.is_empty()
 	else:
-		var move_dir: Vector2 = diff / dist
-		u["pos"] += move_dir * spd
-		var sp_dir: Vector2 = IsoUtils.grid_to_screen(u["pos"] + move_dir) - IsoUtils.grid_to_screen(u["pos"])
-		if sp_dir.length_squared() > 0.001:
-			u["facing"] = sp_dir.normalized()
+		u["pos"] += move_dir * step_d
 		_apply_separation(bf, u, delta * 0.5)
 		return false
 
