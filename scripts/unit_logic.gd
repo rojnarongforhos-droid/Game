@@ -27,10 +27,16 @@ static func update_entities(bf: Node2D, delta: float) -> void:
 	var dead_units: Array[int] = []
 	var dead_buildings: Array[int] = []
 
+	for b_hp in bf.buildings.values():
+		var cur_bhp: float = float(b_hp["hp"])
+		b_hp["vis_hp"] = lerpf(float(b_hp.get("vis_hp", cur_bhp)), cur_bhp, minf(1.0, delta * 5.5))
+
 	for u in bf.units.values():
 		if int(u["hp"]) <= 0:
 			dead_units.append(int(u["id"]))
 			continue
+		var cur_uhp: float = float(u["hp"])
+		u["vis_hp"] = lerpf(float(u.get("vis_hp", cur_uhp)), cur_uhp, minf(1.0, delta * 6.5))
 		u["cooldown"] = maxf(0.0, float(u["cooldown"]) - delta)
 		u["shoot_timer"] = maxf(0.0, float(u.get("shoot_timer", 0.0)) - delta)
 		u["is_moving"] = false
@@ -156,6 +162,7 @@ static func _update_miner(bf: Node2D, u: Dictionary, delta: float) -> void:
 				bf.add_team_credits(u["team"], gained)
 				if u["team"] == bf.local_team:
 					Sfx.play("cash", -2.0)
+					bf.spawn_credit_popup(u["pos"], gained)
 			u["cargo"] = 0
 			u["miner_state"] = "idle"
 

@@ -6,7 +6,7 @@ signal match_ended(victory: bool)
 
 const MAP_W: int = 50
 const MAP_H: int = 50
-const SIDEBAR_WIDTH: float = 248.0
+const SIDEBAR_WIDTH: float = 264.0
 
 var active: bool = false
 var is_multiplayer: bool = false
@@ -47,6 +47,8 @@ var drag_start_screen := Vector2.ZERO
 var drag_start_world := Vector2.ZERO
 var drag_curr_world := Vector2.ZERO
 var _pan_dragging: bool = false
+var _cam_target_pos := Vector2(0, 800)
+var _cam_target_zoom: float = 0.98
 
 @onready var cam: Camera2D = $Camera2D
 
@@ -55,7 +57,7 @@ func _ready() -> void:
 	NetManager.remote_command_received.connect(_on_remote_command)
 
 
-func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1) -> void:
+func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, start_credits: int = 5000) -> void:
 	local_team = my_team
 	is_multiplayer = mp_mode
 	active = true
@@ -71,7 +73,7 @@ func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1) 
 
 	for t in [1, 2]:
 		team_state[t] = {
-			"credits": 5000,
+			"credits": start_credits,
 			"power_gen": 0,
 			"power_use": 0,
 			"building_prog_id": "",
@@ -90,7 +92,7 @@ func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1) 
 		ai_commander.setup(enemy_t, ai_diff)
 
 	var home_cell := Vector2(9, 41) if local_team == 1 else Vector2(41, 9)
-	focus_camera_on_grid(home_cell)
+	focus_camera_on_grid(home_cell, true)
 	hud_notice.emit("ระบบบัญชาการออนไลน์! ดับเบิลคลิก MCV หรือกด [D] เพื่อกางฐานแม่", Color(0.4, 0.95, 1.0))
 
 
@@ -230,6 +232,11 @@ func _update_fx(delta: float) -> void:
 
 func spawn_explosion(screen_pos: Vector2, radius: float) -> void:
 	effects.append({"kind": "explosion", "pos": screen_pos, "radius": radius, "ttl": 0.32, "max_ttl": 0.32})
+
+
+func spawn_credit_popup(grid_pos: Vector2, amount: int) -> void:
+	var sp: Vector2 = IsoUtils.grid_to_screen(grid_pos) + Vector2(0, -28.0)
+	effects.append({"kind": "popup", "pos": sp, "text": "+$%d" % amount, "ttl": 1.15, "max_ttl": 1.15})
 
 
 func _update_production(team: int, delta: float) -> void:
@@ -692,9 +699,12 @@ func _team_has_vital_assets(team: int) -> bool:
 
 # ---------------- Camera & RTS Input ----------------
 
-func focus_camera_on_grid(grid_pos: Vector2) -> void:
-	if cam != null:
-		cam.position = IsoUtils.grid_to_screen(grid_pos)
+func focus_camera_on_grid(grid_pos: Vector2, instant: bool = false) -> void:
+	_cam_target_pos = IsoUtils.grid_to_screen(grid_pos)
+	_clamp_camera()
+	if instant and cam != null:
+		cam.position = _cam_target_pos
+		cam.zoom = Vector2(_cam_target_zoom, _cam_target_zoom)
 
 
 func _handle_camera_keys(delta: float) -> void:
@@ -710,8 +720,15 @@ func _handle_camera_keys(delta: float) -> void:
 			pan.x += 1.0
 
 	if pan.length_squared() > 0.0:
-		cam.position += pan.normalized() * (560.0 / cam.zoom.x) * delta
+		_cam_target_pos += pan.normalized() * (640.0 / maxf(_cam_target_zoom, 0.4)) * delta
 		_clamp_camera()
+
+	if cam != null:
+		var t_pos: float = 1.0 - exp(-14.0 * delta)
+		var t_zm: float = 1.0 - exp(-12.0 * delta)
+		cam.position = cam.position.lerp(_cam_target_pos, t_pos)
+		var z: float = lerpf(cam.zoom.x, _cam_target_zoom, t_zm)
+		cam.zoom = Vector2(z, z)
 
 
 func _clamp_camera() -> void:
@@ -719,8 +736,8 @@ func _clamp_camera() -> void:
 	var bot := IsoUtils.grid_to_screen(Vector2(MAP_W, MAP_H))
 	var left := IsoUtils.grid_to_screen(Vector2(0, MAP_H))
 	var right := IsoUtils.grid_to_screen(Vector2(MAP_W, 0))
-	cam.position.x = clampf(cam.position.x, left.x - 100.0, right.x + 220.0)
-	cam.position.y = clampf(cam.position.y, top.y - 100.0, bot.y + 100.0)
+	_cam_target_pos.x = clampf(_cam_target_pos.x, left.x - 100.0, right.x + 240.0)
+	_cam_target_pos.y = clampf(_cam_target_pos.y, top.y - 100.0, bot.y + 100.0)
 
 
 func _selection_has_mcv() -> bool:
@@ -750,7 +767,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			deploy_selected_mcv()
 		elif event.keycode == KEY_SPACE:
 			var home := Vector2(9, 41) if local_team == 1 else Vector2(41, 9)
-			focus_camera_on_grid(home)
+			focus_camera_on_grid(home, false)
 		elif event.keycode == KEY_ESCAPE:
 			placing_building_type = ""
 			sell_mode = false
@@ -761,17 +778,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if is_dragging_box:
 			drag_curr_world = world_pt
 		if _pan_dragging:
-			cam.position -= event.relative / cam.zoom.x
+			_cam_target_pos -= event.relative / maxf(cam.zoom.x, 0.35)
 			_clamp_camera()
+			cam.position = _cam_target_pos
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		var world_pt2: Vector2 = get_global_mouse_position()
 
 		if mb.button_index == MOUSE_BUTTON_WHEEL_UP and mb.pressed:
-			cam.zoom = (cam.zoom * 1.12).clamp(Vector2(0.55, 0.55), Vector2(1.65, 1.65))
+			_cam_target_zoom = clampf(_cam_target_zoom * 1.13, 0.55, 1.68)
 		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN and mb.pressed:
-			cam.zoom = (cam.zoom / 1.12).clamp(Vector2(0.55, 0.55), Vector2(1.65, 1.65))
+			_cam_target_zoom = clampf(_cam_target_zoom / 1.13, 0.55, 1.68)
 		elif mb.button_index == MOUSE_BUTTON_MIDDLE:
 			_pan_dragging = mb.pressed
 		elif mb.button_index == MOUSE_BUTTON_LEFT:
