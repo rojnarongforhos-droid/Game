@@ -136,7 +136,12 @@ static func _draw_unit_entry(bf: Node2D, u: Dictionary, anim_t: float, is_air: b
 
 	var ratio: float = clampf(float(u["hp"]) / float(u["max_hp"]), 0.0, 1.0)
 	if ratio < 0.99 or sel:
-		var hp_pos: Vector2 = sp + (Vector2(0, -74.0) if is_air else Vector2(0, -22.0))
+		var top_off: float = 22.0
+		var tex: Texture2D = IsoUtils.get_sprite(u["type"], u["team"])
+		if tex != null:
+			var w: float = float(IsoUtils.UNIT_SPRITE_WIDTH.get(u["type"], 40.0))
+			top_off = w * float(tex.get_height()) / float(tex.get_width()) + (34.0 if is_air else -2.0)
+		var hp_pos: Vector2 = sp + Vector2(0, -top_off - 4.0)
 		_draw_hp_bar(bf, hp_pos, 24.0, ratio)
 
 

@@ -6,6 +6,54 @@ const TILE_H: float = 32.0
 const HALF_W: float = 32.0
 const HALF_H: float = 16.0
 
+# Pre-rendered model sprites (assets/sprites/<id>_t1.png = blue, _t2.png = red)
+static var _tex_cache: Dictionary = {}
+
+# Building sprite width relative to the footprint diamond width
+const BUILDING_SPRITE_SCALE: Dictionary = {
+	"conyard": 1.12, "power": 1.08, "refinery": 1.02, "barracks": 1.1,
+	"war_factory": 1.06, "radar": 1.08, "pillbox": 1.3, "prism_tower": 1.05
+}
+# Unit sprite on-screen width in pixels
+const UNIT_SPRITE_WIDTH: Dictionary = {
+	"gi": 22.0, "rocketeer": 25.0, "tank": 60.0, "prism_tank": 58.0,
+	"miner": 62.0, "mcv": 76.0, "kirov": 112.0
+}
+
+
+static func get_sprite(id: String, team: int) -> Texture2D:
+	var key := "%s_t%d" % [id, 2 if team == 2 else 1]
+	if not _tex_cache.has(key):
+		var path := "res://assets/sprites/%s.png" % key
+		_tex_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[key]
+
+
+static func get_icon(id: String) -> Texture2D:
+	var key := "icon_" + id
+	if not _tex_cache.has(key):
+		var path := "res://assets/icons/%s.png" % id
+		_tex_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[key]
+
+
+static func draw_shadow(canvas: CanvasItem, center: Vector2, rx: float, ry: float, alpha: float = 0.35) -> void:
+	var pts := PackedVector2Array()
+	for i in range(18):
+		var a: float = TAU * float(i) / 18.0
+		pts.append(center + Vector2(cos(a) * rx, sin(a) * ry))
+	canvas.draw_colored_polygon(pts, Color(0, 0, 0, alpha))
+
+
+static func _draw_sprite(canvas: CanvasItem, tex: Texture2D, bottom_center: Vector2, width: float, flip: bool) -> void:
+	var h: float = width * float(tex.get_height()) / float(tex.get_width())
+	if flip:
+		canvas.draw_set_transform(bottom_center, 0.0, Vector2(-1, 1))
+		canvas.draw_texture_rect(tex, Rect2(Vector2(-width * 0.5, -h), Vector2(width, h)), false)
+		canvas.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		canvas.draw_texture_rect(tex, Rect2(bottom_center + Vector2(-width * 0.5, -h), Vector2(width, h)), false)
+
 
 static func grid_to_screen(cell: Vector2) -> Vector2:
 	return Vector2((cell.x - cell.y) * HALF_W, (cell.x + cell.y) * HALF_H)
@@ -92,6 +140,22 @@ static func draw_building(canvas: CanvasItem, b_type: String, cell: Vector2i, si
 	var pad_poly := get_footprint_diamond(cell, size)
 	canvas.draw_colored_polygon(pad_poly, Color(0.24, 0.26, 0.29))
 	canvas.draw_polyline(PackedVector2Array([pad_poly[0], pad_poly[1], pad_poly[2], pad_poly[3], pad_poly[0]]), Color(0.12, 0.13, 0.15, 0.8), 1.5)
+
+	var tex: Texture2D = get_sprite(b_type, team)
+	if tex != null:
+		var foot_w: float = pad_poly[1].x - pad_poly[3].x
+		var w: float = foot_w * float(BUILDING_SPRITE_SCALE.get(b_type, 1.08))
+		var bottom := Vector2((pad_poly[1].x + pad_poly[3].x) * 0.5, pad_poly[2].y + 3.0)
+		var h: float = w * float(tex.get_height()) / float(tex.get_width())
+		_draw_sprite(canvas, tex, bottom, w, false)
+		if not powered:
+			# Low-power warning lamp above the structure
+			var blink: float = 0.5 + 0.5 * sin(anim_time * 8.0)
+			canvas.draw_circle(bottom + Vector2(0, -h - 6.0), 5.0, Color(1.0, 0.2, 0.15, blink))
+		elif b_type == "prism_tower":
+			var apex: Vector2 = bottom + Vector2(0, -h * 0.9)
+			canvas.draw_circle(apex, 7.0 + sin(anim_time * 6.0) * 2.0, Color(0.4, 0.95, 1.0, 0.35))
+		return
 
 	match b_type:
 		"conyard":
@@ -200,6 +264,21 @@ static func draw_building(canvas: CanvasItem, b_type: String, cell: Vector2i, si
 static func draw_unit(canvas: CanvasItem, u_type: String, screen_pos: Vector2, facing: Vector2, team: int, cargo_ratio: float, anim_time: float) -> void:
 	var tc: Color = team_color(team)
 	var dir: Vector2 = facing.normalized() if facing.length_squared() > 0.001 else Vector2(1, 0.5).normalized()
+
+	var utex: Texture2D = get_sprite(u_type, team)
+	if utex != null:
+		var w: float = float(UNIT_SPRITE_WIDTH.get(u_type, 40.0))
+		var flip: bool = dir.x < 0.0
+		if u_type == "kirov":
+			draw_shadow(canvas, screen_pos + Vector2(0, 4), w * 0.38, w * 0.14, 0.3)
+			var air := screen_pos + Vector2(0, -34.0 + sin(anim_time * 2.4) * 2.5)
+			_draw_sprite(canvas, utex, air, w, flip)
+		else:
+			draw_shadow(canvas, screen_pos + Vector2(0, 3), w * 0.42, w * 0.16, 0.38)
+			_draw_sprite(canvas, utex, screen_pos + Vector2(0, 6), w, flip)
+			if u_type == "miner" and cargo_ratio > 0.05:
+				canvas.draw_rect(Rect2(screen_pos + Vector2(-12, 9), Vector2(24.0 * clampf(cargo_ratio, 0.0, 1.0), 3)), Color(1.0, 0.84, 0.15))
+		return
 
 	match u_type:
 		"gi":
