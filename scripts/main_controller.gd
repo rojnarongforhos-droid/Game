@@ -535,12 +535,12 @@ func _build_login_modal() -> void:
 	hdr.add_child(close_b)
 
 	_login_user_in = LineEdit.new()
-	_login_user_in.placeholder_text = "ชื่อผู้ใช้ (Username) — แอดมินใช้: admin"
+	_login_user_in.placeholder_text = "ชื่อผู้ใช้ (Username)"
 	_login_user_in.custom_minimum_size = Vector2(0, 36)
 	vb.add_child(_login_user_in)
 
 	_login_pass_in = LineEdit.new()
-	_login_pass_in.placeholder_text = "รหัสผ่าน (Password) — แอดมินใช้: 1234"
+	_login_pass_in.placeholder_text = "รหัสผ่าน (Password)"
 	_login_pass_in.secret = true
 	_login_pass_in.custom_minimum_size = Vector2(0, 36)
 	vb.add_child(_login_pass_in)
@@ -556,7 +556,7 @@ func _build_login_modal() -> void:
 	vb.add_child(_login_remember_chk)
 
 	_login_msg_lbl = Label.new()
-	_login_msg_lbl.text = "เข้าสู่ระบบเพื่อบันทึกสถิติการรบและการตั้งค่า (Admin จะมีปุ่ม Cheat ในเกม)"
+	_login_msg_lbl.text = "เข้าสู่ระบบเพื่อบันทึกสถิติการรบและการตั้งค่าของคุณอัตโนมัติ"
 	_login_msg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_login_msg_lbl.add_theme_font_size_override("font_size", 12)
 	_login_msg_lbl.add_theme_color_override("font_color", Color(0.68, 0.86, 1.0))
@@ -668,7 +668,7 @@ func _build_help_modal() -> void:
 	vb.add_child(t)
 
 	var body := Label.new()
-	body.text = "• กางฐานแม่: เลือกรถ MCV แล้วกดปุ่ม [D] หรือดับเบิลคลิกซ้าย\n• เลือกกองทัพ: คลิกซ้าย หรือลากกรอบคลุมหลายยูนิต\n• สั่งเดิน / ขุดแร่ / โจมตี: คลิกขวาบนเป้าหมาย\n• เดินพร้อมโจมตีอัตโนมัติ (Attack-Move): Ctrl + คลิกขวา\n• เลื่อนกล้อง: WASD / ปุ่มลูกศร / คลิกเมาส์กลางลาก / คลิกบนเรดาร์\n• ซูมเข้า-ออกนุ่มนวล: ลูกกลิ้งเมาส์ • กลับฐานหลัก: Spacebar\n• เปิดแผง Admin Cheat (เฉพาะไอดี admin): กดปุ่ม [F1] หรือปุ่มบนแถบบน"
+	body.text = "• กางฐานแม่: เลือกรถ MCV แล้วกดปุ่ม [D] หรือดับเบิลคลิกซ้าย\n• เลือกกองทัพ: คลิกซ้าย หรือลากกรอบคลุมหลายยูนิต\n• สั่งเดิน / ขุดแร่ / โจมตี: คลิกขวาบนเป้าหมาย\n• เดินพร้อมโจมตีอัตโนมัติ (Attack-Move): Ctrl + คลิกขวา\n• เลื่อนกล้อง: WASD / ปุ่มลูกศร / คลิกเมาส์กลางลาก / คลิกบนเรดาร์\n• ซูมเข้า-ออกนุ่มนวล: ลูกกลิ้งเมาส์ • กลับฐานหลัก: Spacebar"
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_theme_font_size_override("font_size", 14)
