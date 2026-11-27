@@ -264,15 +264,19 @@ static func _fire_weapon(bf: Node2D, attacker_team: int, from_sp: Vector2, tgt: 
 
 static func _apply_damage_at(bf: Node2D, attacker_team: int, primary: Dictionary, dmg: float, splash: float) -> void:
 	if primary["kind"] == "u" and bf.units.has(primary["id"]):
-		bf.units[primary["id"]]["hp"] -= dmg
+		var tu: int = int(bf.units[primary["id"]]["team"])
+		if not bool(bf.team_state[tu].get("god_mode", false)):
+			bf.units[primary["id"]]["hp"] -= dmg
 	elif primary["kind"] == "b" and bf.buildings.has(primary["id"]):
-		bf.buildings[primary["id"]]["hp"] -= dmg
+		var tb: int = int(bf.buildings[primary["id"]]["team"])
+		if not bool(bf.team_state[tb].get("god_mode", false)):
+			bf.buildings[primary["id"]]["hp"] -= dmg
 
 	if splash > 0.2:
 		var center: Vector2 = primary["pos"]
 		for u in bf.units.values():
 			if u["team"] != attacker_team and u["id"] != primary["id"] and not bool(u["flying"]):
-				if u["pos"].distance_to(center) <= splash:
+				if not bool(bf.team_state[int(u["team"])].get("god_mode", false)) and u["pos"].distance_to(center) <= splash:
 					u["hp"] -= dmg * 0.45
 
 

@@ -16,6 +16,7 @@ var is_host: bool = true
 var local_team: int = 1
 var room_code: String = ""
 var map_seed: int = 1001
+var selected_map_id: int = 0
 var _web_connected_notified: bool = false
 var _enet_peer: ENetMultiplayerPeer = null
 const DEFAULT_PORT: int = 7777
@@ -156,7 +157,7 @@ func _process(_delta: float) -> void:
 		_web_connected_notified = true
 		status_changed.emit("เชื่อมต่อสำเร็จ! กำลังเริ่มสงคราม...", true)
 		if is_host:
-			var start_pkt := JSON.stringify({"_sys": "start_match", "seed": map_seed})
+			var start_pkt := JSON.stringify({"_sys": "start_match", "seed": map_seed, "map_id": selected_map_id})
 			var escaped := start_pkt.replace("\\", "\\\\").replace("'", "\\'")
 			JavaScriptBridge.eval("window.RA2PeerBridge.send('%s')" % escaped)
 			match_started.emit(map_seed, local_team)
@@ -184,6 +185,7 @@ func _handle_incoming_json(raw: String) -> void:
 	var dict: Dictionary = parsed
 	if dict.get("_sys", "") == "start_match":
 		map_seed = int(dict.get("seed", 1001))
+		selected_map_id = int(dict.get("map_id", 0))
 		match_started.emit(map_seed, local_team)
 	else:
 		remote_command_received.emit(dict)
@@ -197,7 +199,7 @@ func _rpc_receive_command(json_str: String) -> void:
 func _on_enet_peer_connected(_id: int) -> void:
 	if current_mode == Mode.DESKTOP_ENET and is_host:
 		status_changed.emit("ผู้เล่นฝ่ายตรงข้ามเชื่อมต่อแล้ว! เริ่มเกม...", true)
-		var start_pkt := JSON.stringify({"_sys": "start_match", "seed": map_seed})
+		var start_pkt := JSON.stringify({"_sys": "start_match", "seed": map_seed, "map_id": selected_map_id})
 		_rpc_receive_command.rpc(start_pkt)
 		match_started.emit(map_seed, local_team)
 

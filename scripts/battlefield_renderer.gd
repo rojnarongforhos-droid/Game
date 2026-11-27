@@ -25,10 +25,20 @@ static func draw_world(bf: Node2D) -> void:
 	var min_y: int = clampi(int(floor(minf(minf(g_tl.y, g_tr.y), minf(g_bl.y, g_br.y)))) - 2, 0, map_h - 1)
 	var max_y: int = clampi(int(ceil(maxf(maxf(g_tl.y, g_tr.y), maxf(g_bl.y, g_br.y)))) + 2, 0, map_h - 1)
 
-	# 1. Draw Frustum-Culled Isometric Terrain & Ore/Gems
-	var rtex: Texture2D = IsoUtils.get_env_sprite("rock_cliff")
+	# 1. Draw Frustum-Culled Isometric Biome Terrain, Trees, Rocks & Ore/Gems
+	var mdef: Dictionary = MapCatalog.get_map_def(bf.current_map_id)
+	var c_ga: Color = mdef["ground_a"]
+	var c_gb: Color = mdef["ground_b"]
+	var c_acc: Color = mdef["accent"]
+	var c_wat: Color = mdef["water"]
+	var c_brg: Color = mdef["bridge"]
+
+	var rtex: Texture2D = IsoUtils.get_env_sprite(str(mdef["rock_sprite"]))
+	var ttex: Texture2D = IsoUtils.get_env_sprite(str(mdef["tree_sprite"]))
 	var tex_gold: Texture2D = IsoUtils.get_env_sprite("ore_gold")
 	var tex_gem: Texture2D = IsoUtils.get_env_sprite("ore_gem")
+
+	var tree_draw_queue: Array = []
 
 	for y in range(min_y, max_y + 1):
 		var row_off: int = y * map_w
@@ -48,24 +58,36 @@ static func draw_world(bf: Node2D) -> void:
 			var t_type: int = bf.terrain_grid[idx]
 			var col: Color
 			if t_type == 1: # Water
-				var wave: float = 0.03 * sin(anim_t * 2.4 + float(x + y) * 0.7)
-				col = Color(0.10, 0.34 + wave, 0.58 + wave)
-			elif t_type == 2: # Bridge
-				col = Color(0.46, 0.42, 0.36)
-			elif t_type == 3: # Cliff / Rock
-				col = Color(0.24, 0.35, 0.21)
-			else: # Grass checker
-				var checker: float = 0.022 if ((x + y) % 2 == 0) else 0.0
-				col = Color(0.21 + checker, 0.36 + checker, 0.19 + checker)
+				var wave: float = 0.035 * sin(anim_t * 2.4 + float(x * 2 + y) * 0.65)
+				col = Color(c_wat.r, clampf(c_wat.g + wave, 0.0, 1.0), clampf(c_wat.b + wave, 0.0, 1.0))
+			elif t_type == 2: # Armored Bridge
+				col = c_brg if ((x + y) % 2 == 0) else c_brg.lightened(0.06)
+			elif t_type == 5: # Lush Shoreline / Oasis Accent
+				col = c_acc if ((x + y) % 2 == 0) else c_acc.lightened(0.05)
+			else: # Biome Ground (with subtle organic variation)
+				var pat: int = (x * 7 + y * 13) % 5
+				col = c_ga if ((x + y) % 2 == 0) else c_gb
+				if pat == 0:
+					col = col.lightened(0.03)
 
 			if fog_state == 1:
 				col = col.darkened(0.45)
 
 			bf.draw_colored_polygon(poly, col)
 
-			if t_type == 3 and rtex != null:
+			if t_type == 1:
+				# Subtle water shimmer highlight
+				var shimmer: float = 0.16 + 0.10 * sin(anim_t * 3.0 + float(x - y))
+				bf.draw_line(center + Vector2(-8, -1), center + Vector2(8, 1), Color(0.78, 0.94, 1.0, shimmer * (0.4 if fog_state == 1 else 1.0)), 1.2)
+			elif t_type == 2:
+				# Bridge deck hazard trim
+				bf.draw_line(poly[0], poly[1], col.lightened(0.22), 1.3)
+				bf.draw_line(poly[3], poly[2], col.darkened(0.22), 1.3)
+			elif t_type == 3 and rtex != null:
 				var mod := Color(0.55, 0.55, 0.55) if fog_state == 1 else Color.WHITE
 				bf.draw_texture_rect(rtex, Rect2(center + Vector2(-32, -34), Vector2(64, 50)), false, mod)
+			elif t_type == 4 and ttex != null:
+				tree_draw_queue.append({"pos": center, "depth": float(x + y) + 0.5, "fog": fog_state, "seed": x * 3 + y})
 
 			var ore_amt: int = bf.ore_grid[idx]
 			if ore_amt > 0:
@@ -92,6 +114,9 @@ static func draw_world(bf: Node2D) -> void:
 	# 3. Collect Depth-Sorted Visible Entities
 	var ent_vis := vis_rect.grow(140.0)
 	var draw_list: Array = []
+	for tr in tree_draw_queue:
+		draw_list.append({"kind": "tree", "depth": tr["depth"], "data": tr})
+
 	for b in bf.buildings.values():
 		var c: Vector2i = b["cell"]
 		var sz: Vector2i = b["size"]
@@ -119,6 +144,11 @@ static func draw_world(bf: Node2D) -> void:
 	for item in draw_list:
 		if item["kind"] == "b":
 			_draw_building_entry(bf, item["data"], anim_t)
+		elif item["kind"] == "tree":
+			var td: Dictionary = item["data"]
+			var sway: float = sin(anim_t * 1.8 + float(td["seed"])) * 1.4
+			var tmod := Color(0.55, 0.55, 0.55) if int(td["fog"]) == 1 else Color.WHITE
+			bf.draw_texture_rect(ttex, Rect2(td["pos"] + Vector2(-30.0 + sway, -64.0), Vector2(60.0, 76.0)), false, tmod)
 		else:
 			_draw_unit_entry(bf, item["data"], anim_t, false)
 

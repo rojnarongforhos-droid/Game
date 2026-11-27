@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 GameData="*res://scripts/game_data.gd"
 Sfx="*res://scripts/sfx_manager.gd"
 NetManager="*res://scripts/net_manager.gd"
+AuthManager="*res://scripts/auth_manager.gd"
 
 [display]
 

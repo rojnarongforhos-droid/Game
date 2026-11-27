@@ -1,61 +1,77 @@
 extends Node
 
 func _ready() -> void:
+	var bdir := OS.get_environment("BRAIN_DIR")
+	var auth = get_node("/root/AuthManager")
+	auth.logout()
+
 	var main_node: Node = load("res://scenes/main.tscn").instantiate()
 	add_child(main_node)
 	for _i in range(6):
 		await get_tree().process_frame
 
-	# 1. Capture Redesigned Main Menu with Audio Mixer open
-	main_node._menu_audio_bar.visible = true
-	main_node._menu_audio_bar.modulate.a = 1.0
-	for _i in range(4):
-		await get_tree().process_frame
-	var menu_dir := OS.get_environment("BRAIN_DIR")
-	if menu_dir != "":
-		get_viewport().get_texture().get_image().save_png(menu_dir + "/ui_menu_screenshot.png")
-	main_node._menu_audio_bar.visible = false
+	# 1. Capture Login Modal over Main Menu
+	if bdir != "":
+		get_viewport().get_texture().get_image().save_png(bdir + "/shot_login_menu.png")
 
-	# 2. Launch Battle & Capture Redesigned HUD + Audio Mixer
-	get_node("/root/NetManager").start_singleplayer()
+	# 2. Test Admin Login & Persistence
+	var login_res: Dictionary = auth.login("admin", "1234", true)
+	assert(bool(login_res["ok"]), "Admin login must succeed")
+	assert(auth.is_admin(), "Admin role must be active")
+	main_node._handle_auth_result(login_res)
+	for _i in range(5):
+		await get_tree().process_frame
+	if bdir != "":
+		get_viewport().get_texture().get_image().save_png(bdir + "/shot_menu_3maps.png")
+
+	var bf: Battlefield = main_node.get_node("Battlefield")
+	var hud: RtsHud = main_node.get_node("CanvasLayer/RtsHud")
+	main_node.menu_root.visible = false
+
+	# 3. Capture Map 0 (Emerald River) + Admin Cheat Console active!
+	await _setup_demo_scene(bf, hud, 0, Vector2(14.5, 36.5), true)
+	if bdir != "":
+		get_viewport().get_texture().get_image().save_png(bdir + "/shot_map1_emerald_admin.png")
+
+	# 4. Capture Map 1 (Arctic Permafrost — center ice pass & snow pines)
+	await _setup_demo_scene(bf, hud, 1, Vector2(21.0, 27.0), false)
+	if bdir != "":
+		get_viewport().get_texture().get_image().save_png(bdir + "/shot_map2_arctic.png")
+
+	# 5. Capture Map 2 (Desert Oasis — central oasis lake, palms & purple gems)
+	await _setup_demo_scene(bf, hud, 2, Vector2(23.5, 25.5), false)
+	if bdir != "":
+		get_viewport().get_texture().get_image().save_png(bdir + "/shot_map3_desert.png")
+
+	print("ALL_MAPS_AUTH_ADMIN_OK")
+	get_tree().quit()
+
+
+func _setup_demo_scene(bf: Battlefield, hud: RtsHud, map_idx: int, cam_grid: Vector2, show_admin: bool) -> void:
+	bf.start_battle(2026, 1, false, 1, 10000, map_idx)
+	hud.visible = true
+	bf.deploy_selected_mcv()
+	bf.issue_player_command({"cmd": "admin_cheat", "sub": "toggle_reveal"})
+	if show_admin:
+		bf.issue_player_command({"cmd": "admin_cheat", "sub": "cash"})
+		bf.issue_player_command({"cmd": "admin_cheat", "sub": "toggle_power"})
+		bf.issue_player_command({"cmd": "admin_cheat", "sub": "toggle_god"})
+		bf.team_state[1]["ready_building"] = "refinery"
+		bf.execute_command({"cmd": "place_building", "team": 1, "b_type": "refinery", "gx": 12, "gy": 41})
+		bf.team_state[1]["ready_building"] = "war_factory"
+		bf.execute_command({"cmd": "place_building", "team": 1, "b_type": "war_factory", "gx": 8, "gy": 44})
+		bf.issue_player_command({"cmd": "admin_cheat", "sub": "spawn_kirov"})
+		hud._admin_bar.visible = true
+		hud._admin_bar._refresh_toggles()
+	else:
+		hud._admin_bar.visible = false
+		bf.spawn_unit("tank", 1, cam_grid + Vector2(-2.5, 2.5))
+		bf.spawn_unit("prism_tank", 1, cam_grid + Vector2(-1.2, 3.2))
+		bf.spawn_unit("tank", 2, cam_grid + Vector2(3.0, -2.0))
+		bf.spawn_unit("kirov", 2, cam_grid + Vector2(2.2, -3.5))
+
+	bf.focus_camera_on_grid(cam_grid, true)
+	bf._cam_target_zoom = 1.15
+	bf.cam.zoom = Vector2(1.15, 1.15)
 	for _i in range(10):
 		await get_tree().process_frame
-
-	var bf = main_node.get_node("Battlefield")
-	bf.deploy_selected_mcv()
-	bf.add_team_credits(1, 25000)
-	var plan := [["power", Vector2i(12, 37)], ["refinery", Vector2i(12, 41)], ["barracks", Vector2i(5, 37)],
-		["war_factory", Vector2i(8, 44)], ["radar", Vector2i(4, 41)], ["pillbox", Vector2i(13, 35)], ["prism_tower", Vector2i(15, 38)]]
-	for p in plan:
-		bf.team_state[1]["ready_building"] = p[0]
-		bf.execute_command({"cmd": "place_building", "team": 1, "b_type": p[0], "gx": p[1].x, "gy": p[1].y})
-
-	bf.issue_player_command({"cmd": "start_building", "b_type": "power"})
-	bf._update_production(1, 2.4)
-
-	var p1_ids: Array[int] = []
-	var x := 14.5
-	for u in ["gi", "rocketeer", "tank", "prism_tank", "mcv", "kirov"]:
-		var uid: int = bf.spawn_unit(u, 1, Vector2(x, 43.8))
-		p1_ids.append(uid)
-		x += 1.5
-	bf.selected_unit_ids = p1_ids.duplicate()
-
-	bf.spawn_unit("tank", 2, Vector2(18.5, 39.2))
-	bf.spawn_unit("kirov", 2, Vector2(19.5, 38.2))
-	bf.execute_command({"cmd": "attack_move", "team": 1, "unit_ids": p1_ids, "gx": 19.0, "gy": 39.5})
-	bf._update_fog_of_war()
-	bf.focus_camera_on_grid(Vector2(13.2, 40.2), true)
-	bf._cam_target_zoom = 1.22
-	bf.cam.zoom = Vector2(1.22, 1.22)
-
-	var hud = main_node.get_node("CanvasLayer/RtsHud")
-	hud._audio_bar.visible = true
-	hud._audio_bar.modulate.a = 1.0
-
-	for _i in range(22):
-		await get_tree().process_frame
-
-	if menu_dir != "":
-		get_viewport().get_texture().get_image().save_png(menu_dir + "/ui_hud_audio_screenshot.png")
-	get_tree().quit()

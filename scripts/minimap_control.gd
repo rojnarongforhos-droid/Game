@@ -45,6 +45,11 @@ func _rebuild_terrain_texture() -> void:
 		_map_img = Image.create(mw, mh, false, Image.FORMAT_RGBA8)
 
 	var has_radar: bool = bf.team_has_building(bf.local_team, "radar") and bf.is_team_powered(bf.local_team)
+	var mdef: Dictionary = MapCatalog.get_map_def(bf.current_map_id)
+	var c_gnd: Color = mdef["ground_a"]
+	var c_acc: Color = mdef["accent"]
+	var c_wat: Color = mdef["water"]
+	var c_brg: Color = mdef["bridge"]
 
 	for y in range(mh):
 		var row_off: int = y * mw
@@ -55,15 +60,19 @@ func _rebuild_terrain_texture() -> void:
 				_map_img.set_pixel(x, y, Color(0.04, 0.06, 0.09, 1.0))
 				continue
 			var t: int = bf.terrain_grid[idx]
-			var col := Color(0.17, 0.31, 0.17)
+			var col: Color = c_gnd
 			if t == 1:
-				col = Color(0.10, 0.34, 0.58)
+				col = c_wat
 			elif t == 2:
-				col = Color(0.48, 0.44, 0.38)
+				col = c_brg
 			elif t == 3:
-				col = Color(0.34, 0.32, 0.30)
-			elif bf.ore_grid[idx] > 0:
-				col = Color(0.80, 0.26, 0.96) if bf.ore_type_grid[idx] == 2 else Color(0.94, 0.74, 0.15)
+				col = Color(0.36, 0.35, 0.34)
+			elif t == 4:
+				col = Color(0.14, 0.42, 0.18)
+			elif t == 5:
+				col = c_acc
+			if bf.ore_grid[idx] > 0:
+				col = Color(0.82, 0.28, 0.98) if bf.ore_type_grid[idx] == 2 else Color(0.95, 0.76, 0.16)
 			if fog < 2 and not has_radar:
 				col = col.darkened(0.45)
 			_map_img.set_pixel(x, y, col)

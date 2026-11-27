@@ -11,9 +11,10 @@ const SIDEBAR_WIDTH: float = 264.0
 var active: bool = false
 var is_multiplayer: bool = false
 var local_team: int = 1
+var current_map_id: int = 0
 var anim_time: float = 0.0
 
-var terrain_grid := PackedInt32Array() # 0=grass, 1=water, 2=bridge, 3=rock
+var terrain_grid := PackedInt32Array() # 0=ground, 1=water, 2=bridge, 3=rock, 4=tree, 5=accent
 var ore_grid := PackedInt32Array()
 var ore_type_grid := PackedInt32Array() # 1=gold, 2=purple gems
 var fog_grid := PackedInt32Array() # 0=unexplored, 1=explored, 2=visible
@@ -57,9 +58,10 @@ func _ready() -> void:
 	NetManager.remote_command_received.connect(_on_remote_command)
 
 
-func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, start_credits: int = 5000) -> void:
+func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, start_credits: int = 5000, map_id: int = 0) -> void:
 	local_team = my_team
 	is_multiplayer = mp_mode
+	current_map_id = clampi(map_id, 0, MapCatalog.MAPS.size() - 1)
 	active = true
 	_game_over_emitted = false
 	_next_id = 1
@@ -80,7 +82,11 @@ func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, 
 			"building_prog_t": 0.0,
 			"ready_building": "",
 			"unit_queue": [],
-			"unit_prog_t": 0.0
+			"unit_prog_t": 0.0,
+			"inf_power": false,
+			"fast_build": false,
+			"reveal_map": false,
+			"god_mode": false
 		}
 
 	_generate_map(seed_val)
@@ -93,7 +99,8 @@ func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, 
 
 	var home_cell := Vector2(9, 41) if local_team == 1 else Vector2(41, 9)
 	focus_camera_on_grid(home_cell, true)
-	hud_notice.emit("ระบบบัญชาการออนไลน์! ดับเบิลคลิก MCV หรือกด [D] เพื่อกางฐานแม่", Color(0.4, 0.95, 1.0))
+	var m_name: String = str(MapCatalog.get_map_def(current_map_id)["name_th"])
+	hud_notice.emit("แผนที่: %s • กด [D] หรือดับเบิลคลิก MCV เพื่อกางฐานแม่!" % m_name, Color(0.4, 0.95, 1.0))
 
 
 func _generate_map(seed_val: int) -> void:
@@ -115,42 +122,14 @@ func _generate_map(seed_val: int) -> void:
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
 	astar.update()
 
-	# Diagonal river with 2 wide stone bridges
-	for i in range(MAP_W):
-		for w in range(-1, 2):
-			var rx: int = clampi(i + w, 0, MAP_W - 1)
-			var ry: int = clampi(i - w, 0, MAP_H - 1)
-			if abs(i - 15) <= 2 or abs(i - 34) <= 2 or abs(i - 25) <= 4:
-				if abs(i - 15) <= 2 or abs(i - 34) <= 2:
-					_set_terrain(rx, ry, 2) # Bridge
-			else:
-				_set_terrain(rx, ry, 1) # Water
-
-	# Symmetrical rock outcrops
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_val
-	for _k in range(14):
-		var rx: int = rng.randi_range(4, 21)
-		var ry: int = rng.randi_range(16, 33)
-		if Vector2(rx, ry).distance_to(Vector2(9, 41)) > 8.0:
-			_set_terrain(rx, ry, 3)
-			_set_terrain(MAP_W - 1 - rx, MAP_H - 1 - ry, 3)
-
-	# Gold Ore patches near Team 1 & Team 2 bases + expansion fields
-	_paint_ore_patch(Vector2i(15, 42), 3, 550, 1)
-	_paint_ore_patch(Vector2i(6, 33), 2, 500, 1)
-	_paint_ore_patch(Vector2i(34, 7), 3, 550, 1)
-	_paint_ore_patch(Vector2i(43, 16), 2, 500, 1)
-
-	# Contested center Purple Gems (2x value!)
-	_paint_ore_patch(Vector2i(25, 25), 3, 600, 2)
+	MapCatalog.build_map(self, current_map_id, seed_val)
 
 
 func _set_terrain(x: int, y: int, t: int) -> void:
 	if x < 0 or y < 0 or x >= MAP_W or y >= MAP_H:
 		return
 	terrain_grid[y * MAP_W + x] = t
-	astar.set_point_solid(Vector2i(x, y), t == 1 or t == 3)
+	astar.set_point_solid(Vector2i(x, y), t in [1, 3, 4])
 
 
 func _paint_ore_patch(center: Vector2i, rad: int, amount: int, o_type: int) -> void:
@@ -162,7 +141,7 @@ func _paint_ore_patch(center: Vector2i, rad: int, amount: int, o_type: int) -> v
 			var cy: int = center.y + dy
 			if cx >= 1 and cy >= 1 and cx < MAP_W - 1 and cy < MAP_H - 1:
 				var idx: int = cy * MAP_W + cx
-				if terrain_grid[idx] == 0:
+				if terrain_grid[idx] in [0, 5]:
 					ore_grid[idx] = amount
 					ore_type_grid[idx] = o_type
 
@@ -241,7 +220,7 @@ func spawn_credit_popup(grid_pos: Vector2, amount: int) -> void:
 
 func _update_production(team: int, delta: float) -> void:
 	var st: Dictionary = team_state[team]
-	var speed_mult: float = 1.0 if is_team_powered(team) else 0.45
+	var speed_mult: float = 28.0 if bool(st.get("fast_build", false)) else (1.0 if is_team_powered(team) else 0.45)
 
 	# Building construction progress
 	if st["building_prog_id"] != "" and st["ready_building"] == "":
@@ -392,6 +371,74 @@ func execute_command(cmd: Dictionary) -> void:
 					units[id_int]["target_ref"] = {"kind": t_kind, "id": t_id}
 					units[id_int]["attack_move"] = false
 
+		"admin_cheat":
+			_execute_admin_cheat(team, str(cmd.get("sub", "")))
+
+
+func _execute_admin_cheat(team: int, sub: String) -> void:
+	var st: Dictionary = team_state[team]
+	var home := Vector2(12.5, 39.5) if team == 1 else Vector2(37.5, 10.5)
+	for b in buildings.values():
+		if b["team"] == team and b["type"] == "conyard":
+			home = find_free_spawn_near(b["cell"], b["size"])
+			break
+
+	match sub:
+		"cash":
+			st["credits"] = int(st["credits"]) + 50000
+			if team == local_team:
+				Sfx.play("cash")
+				spawn_credit_popup(home, 50000)
+				hud_notice.emit("[ADMIN] เสกงบประมาณพิเศษ +$50,000 สำเร็จ!", Color(1.0, 0.88, 0.28))
+		"heal_all":
+			for b in buildings.values():
+				if b["team"] == team:
+					b["hp"] = b["max_hp"]
+			for u in units.values():
+				if u["team"] == team:
+					u["hp"] = u["max_hp"]
+			if team == local_team:
+				Sfx.play("ready")
+				hud_notice.emit("[ADMIN] ซ่อมแซมอาคารและยูนิตทั้งหมดเต็ม 100%!", Color(0.35, 1.0, 0.58))
+		"toggle_power":
+			st["inf_power"] = not bool(st.get("inf_power", false))
+			_recalc_power(team)
+			if team == local_team:
+				Sfx.play("click")
+				hud_notice.emit("[ADMIN] โหมดไฟไม่จำกัด: %s" % ("เปิด" if st["inf_power"] else "ปิด"), Color(0.45, 0.92, 1.0))
+		"toggle_fast_build":
+			st["fast_build"] = not bool(st.get("fast_build", false))
+			if team == local_team:
+				Sfx.play("click")
+				hud_notice.emit("[ADMIN] โหมดสร้างเสร็จพริบตา: %s" % ("เปิด" if st["fast_build"] else "ปิด"), Color(0.45, 0.92, 1.0))
+		"toggle_reveal":
+			st["reveal_map"] = not bool(st.get("reveal_map", false))
+			_update_fog_of_war()
+			if team == local_team:
+				Sfx.play("click")
+				hud_notice.emit("[ADMIN] เปิดหมอกทั้งแผนที่: %s" % ("เปิด" if st["reveal_map"] else "ปิด"), Color(0.75, 0.65, 1.0))
+		"toggle_god":
+			st["god_mode"] = not bool(st.get("god_mode", false))
+			if team == local_team:
+				Sfx.play("ready", -1.0)
+				hud_notice.emit("[ADMIN] โหมดอมตะ (God Mode): %s" % ("เปิด" if st["god_mode"] else "ปิด"), Color(1.0, 0.55, 0.95))
+		"spawn_kirov":
+			for i in range(3):
+				spawn_unit("kirov", team, home + Vector2(i * 1.4 - 1.4, -i * 1.2))
+			if team == local_team:
+				Sfx.play("kirov", 2.0)
+				hud_notice.emit("[ADMIN] เสกฝูงบิน Kirov Airship x3 เข้าสู่สนามรบ!", Color(1.0, 0.45, 0.35))
+		"spawn_prism":
+			for i in range(4):
+				var sp_p: Vector2 = _find_nearest_walkable_cell(Vector2i(int(home.x) + (i % 2) * 2, int(home.y) + int(i / 2) * 2))
+				spawn_unit("prism_tank", team, sp_p + Vector2(0.5, 0.5))
+			if team == local_team:
+				Sfx.play("prism")
+				hud_notice.emit("[ADMIN] เสกกองพันรถยิงแสง Prism Tank x4 สำเร็จ!", Color(0.38, 0.95, 1.0))
+		"instant_win":
+			_game_over_emitted = true
+			match_ended.emit(team == local_team)
+
 
 func _create_building(b_type: String, team: int, cell: Vector2i) -> int:
 	var b_def: Dictionary = GameData.BUILDINGS[b_type]
@@ -444,7 +491,7 @@ func destroy_building(bid: int) -> void:
 			if occ_grid[idx] == bid:
 				occ_grid[idx] = -1
 			var t_val: int = terrain_grid[idx]
-			astar.set_point_solid(Vector2i(cx, cy), t_val == 1 or t_val == 3)
+			astar.set_point_solid(Vector2i(cx, cy), t_val in [1, 3, 4])
 
 	var center_sp: Vector2 = IsoUtils.grid_to_screen(Vector2(cell) + Vector2(sz) * 0.5)
 	spawn_explosion(center_sp, 34.0)
@@ -536,7 +583,7 @@ func _can_deploy_at(cell: Vector2i, sz: Vector2i) -> bool:
 			if not _is_valid_cell(c):
 				return false
 			var idx: int = c.y * MAP_W + c.x
-			if terrain_grid[idx] != 0 or occ_grid[idx] != -1:
+			if terrain_grid[idx] not in [0, 5] or occ_grid[idx] != -1:
 				return false
 	return true
 
@@ -555,7 +602,7 @@ func can_place_building(team: int, _b_type: String, cell: Vector2i, sz: Vector2i
 
 
 func _recalc_power(team: int) -> void:
-	var gen: int = 0
+	var gen: int = 9999 if bool(team_state[team].get("inf_power", false)) else 0
 	var drain: int = 0
 	for b in buildings.values():
 		if b["team"] == team:
@@ -635,6 +682,10 @@ func is_walkable_pos(p: Vector2) -> bool:
 
 
 func _update_fog_of_war() -> void:
+	if team_state.has(local_team) and bool(team_state[local_team].get("reveal_map", false)):
+		fog_grid.fill(2)
+		return
+
 	for i in range(fog_grid.size()):
 		if fog_grid[i] == 2:
 			fog_grid[i] = 1

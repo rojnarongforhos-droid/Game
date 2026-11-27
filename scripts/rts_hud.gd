@@ -23,8 +23,10 @@ var _cards: Array[Dictionary] = []
 var _deploy_btn: Button
 var _sell_btn: Button
 var _sound_btn: Button
+var _admin_btn: Button
 var _minimap: MinimapControl
 var _audio_bar: AudioBar
+var _admin_bar: AdminCheatBar
 
 
 func setup_hud(battlefield_ref: Battlefield) -> void:
@@ -32,6 +34,13 @@ func setup_hud(battlefield_ref: Battlefield) -> void:
 	if not bf.hud_notice.is_connected(show_notice):
 		bf.hud_notice.connect(show_notice)
 	_build_ui()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if visible and event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F1 and AuthManager.is_admin() and _admin_bar != null:
+			Sfx.play("click", -2.0)
+			_admin_bar.toggle_open()
 
 
 func _make_btn_style(bg: Color, border: Color, radius: int = 6) -> StyleBoxFlat:
@@ -102,6 +111,19 @@ func _build_ui() -> void:
 	_notice_label.add_theme_color_override("font_color", Color(0.86, 0.94, 1.0))
 	top_h.add_child(_notice_label)
 
+	_admin_btn = Button.new()
+	_admin_btn.text = "ADMIN CHEAT"
+	_admin_btn.custom_minimum_size = Vector2(114, 30)
+	_admin_btn.add_theme_font_size_override("font_size", 12)
+	_style_button(_admin_btn, Color(0.32, 0.10, 0.14), Color(1.0, 0.44, 0.44))
+	_admin_btn.visible = AuthManager.is_admin()
+	_admin_btn.pressed.connect(func():
+		Sfx.play("click", -2.0)
+		_audio_bar.visible = false
+		_admin_bar.toggle_open()
+	)
+	top_h.add_child(_admin_btn)
+
 	_sound_btn = Button.new()
 	_sound_btn.text = "แถบเสียง"
 	_sound_btn.custom_minimum_size = Vector2(88, 30)
@@ -109,11 +131,12 @@ func _build_ui() -> void:
 	_style_button(_sound_btn, Color(0.12, 0.22, 0.34), Color(0.38, 0.76, 0.98))
 	_sound_btn.pressed.connect(func():
 		Sfx.play("click", -3.0)
+		_admin_bar.visible = false
 		_audio_bar.toggle_open()
 	)
 	top_h.add_child(_sound_btn)
 
-	# 2. Floating Audio Mixer Bar (Popover below Top Bar)
+	# 2. Floating Audio Mixer Bar & Admin Cheat Bar
 	_audio_bar = AudioBar.new()
 	_audio_bar.visible = false
 	_audio_bar.anchor_left = 1.0
@@ -123,6 +146,17 @@ func _build_ui() -> void:
 	_audio_bar.offset_top = 56.0
 	_audio_bar.offset_bottom = 320.0
 	add_child(_audio_bar)
+
+	_admin_bar = AdminCheatBar.new()
+	_admin_bar.bf = bf
+	_admin_bar.visible = false
+	_admin_bar.anchor_left = 1.0
+	_admin_bar.anchor_right = 1.0
+	_admin_bar.offset_left = -640.0
+	_admin_bar.offset_right = -276.0
+	_admin_bar.offset_top = 56.0
+	_admin_bar.offset_bottom = 340.0
+	add_child(_admin_bar)
 
 	# 3. Redesigned Right Tactical Sidebar (264px wide)
 	var sidebar := PanelContainer.new()
@@ -519,6 +553,8 @@ func _process(delta: float) -> void:
 
 	_sell_btn.modulate = Color(1.0, 0.55, 0.40) if bf.sell_mode else Color.WHITE
 	_sound_btn.text = "ปิดเสียงอยู่" if Sfx.muted else "แถบเสียง"
+	if _admin_btn != null:
+		_admin_btn.visible = AuthManager.is_admin()
 
 	# Update Cameo Cards without redundant text reshaping!
 	for c in _cards:
