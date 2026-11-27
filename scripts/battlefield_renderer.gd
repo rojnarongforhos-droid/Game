@@ -39,20 +39,30 @@ static func draw_world(bf: Node2D) -> void:
 			bf.draw_colored_polygon(poly, col)
 
 			if t_type == 3:
-				IsoUtils.draw_iso_box(bf, Vector2(x + 0.12, y + 0.12), Vector2(0.76, 0.76), 12.0, 0.0,
-					col.lightened(0.14), col.darkened(0.22), col.darkened(0.1), Color(0, 0, 0, 0.25))
+				var rtex: Texture2D = IsoUtils.get_env_sprite("rock_cliff")
+				var mod := Color(0.55, 0.55, 0.55) if fog_state == 1 else Color.WHITE
+				if rtex != null:
+					bf.draw_texture_rect(rtex, Rect2(center + Vector2(-32, -34), Vector2(64, 50)), false, mod)
+				else:
+					IsoUtils.draw_iso_box(bf, Vector2(x + 0.12, y + 0.12), Vector2(0.76, 0.76), 12.0, 0.0,
+						col.lightened(0.14), col.darkened(0.22), col.darkened(0.1), Color(0, 0, 0, 0.25))
 
 			# Ore & Gems
 			var ore_amt: int = bf.ore_grid[idx]
 			if ore_amt > 0:
 				var is_gem: bool = (bf.ore_type_grid[idx] == 2)
-				var ore_col := Color(0.82, 0.25, 0.98) if is_gem else Color(0.96, 0.76, 0.14)
-				if fog_state == 1:
-					ore_col = ore_col.darkened(0.45)
-				var count_dots: int = clampi(ore_amt / 150 + 1, 1, 4)
-				for d in range(count_dots):
-					var off := Vector2((d - 1.5) * 6.0, ((d % 2) - 0.5) * 5.0)
-					bf.draw_circle(center + off, 3.3, ore_col)
+				var otex: Texture2D = IsoUtils.get_env_sprite("ore_gem" if is_gem else "ore_gold")
+				if otex != null:
+					var rich_scale: float = clampf(0.65 + float(ore_amt) / 1100.0, 0.65, 1.08)
+					var ow: float = 54.0 * rich_scale
+					var oh: float = 36.0 * rich_scale
+					var omod := Color(0.55, 0.55, 0.55) if fog_state == 1 else Color.WHITE
+					bf.draw_texture_rect(otex, Rect2(center + Vector2(-ow * 0.5, -oh * 0.62), Vector2(ow, oh)), false, omod)
+				else:
+					var ore_col := Color(0.82, 0.25, 0.98) if is_gem else Color(0.96, 0.76, 0.14)
+					if fog_state == 1:
+						ore_col = ore_col.darkened(0.45)
+					bf.draw_circle(center, 4.0, ore_col)
 
 	# 2. Collect depth-sorted drawables (Buildings + Ground Units)
 	var draw_list: Array = []

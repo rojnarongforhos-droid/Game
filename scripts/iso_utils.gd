@@ -37,6 +37,14 @@ static func get_icon(id: String) -> Texture2D:
 	return _tex_cache[key]
 
 
+static func get_env_sprite(name: String) -> Texture2D:
+	var key := "env_" + name
+	if not _tex_cache.has(key):
+		var path := "res://assets/sprites/%s.png" % name
+		_tex_cache[key] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[key]
+
+
 static func draw_shadow(canvas: CanvasItem, center: Vector2, rx: float, ry: float, alpha: float = 0.35) -> void:
 	var pts := PackedVector2Array()
 	for i in range(18):
