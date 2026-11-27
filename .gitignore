@@ -1,0 +1,19 @@
+# Godot 4+ specific ignores
+.godot/
+.import/
+
+# Local exported builds (GitHub Actions builds Web automatically)
+build/
+export/
+*.pck
+*.wasm
+*.exe
+*.apk
+*.dmg
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+*~

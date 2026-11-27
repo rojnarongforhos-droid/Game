@@ -1,0 +1,43 @@
+[gd_scene load_steps=4 format=3 uid="uid://ra2mainscene01"]
+
+[ext_resource type="Script" path="res://scripts/main_controller.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/battlefield.gd" id="2_bf"]
+[ext_resource type="Script" path="res://scripts/rts_hud.gd" id="3_hud"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1_main")
+
+[node name="Battlefield" type="Node2D" parent="."]
+script = ExtResource("2_bf")
+
+[node name="Camera2D" type="Camera2D" parent="Battlefield"]
+position = Vector2(0, 800)
+zoom = Vector2(0.95, 0.95)
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="RtsHud" type="Control" parent="CanvasLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("3_hud")
+
+[node name="MenuOverlay" type="Control" parent="CanvasLayer"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ResultOverlay" type="Control" parent="CanvasLayer"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
