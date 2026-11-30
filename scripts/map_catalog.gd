@@ -20,6 +20,7 @@ const MAPS: Array[Dictionary] = [
 		"accent": Color(0.32, 0.46, 0.25),
 		"water": Color(0.10, 0.35, 0.60),
 		"bridge": Color(0.46, 0.43, 0.38),
+		"shore": Color(0.60, 0.55, 0.38),
 		"rock_sprite": "rock_cliff",
 		"tree_sprite": "tree_pine"
 	},
@@ -33,6 +34,7 @@ const MAPS: Array[Dictionary] = [
 		"accent": Color(0.66, 0.78, 0.89),
 		"water": Color(0.14, 0.44, 0.62),
 		"bridge": Color(0.52, 0.57, 0.64),
+		"shore": Color(0.66, 0.80, 0.90),
 		"rock_sprite": "rock_ice",
 		"tree_sprite": "tree_snow"
 	},
@@ -46,6 +48,7 @@ const MAPS: Array[Dictionary] = [
 		"accent": Color(0.26, 0.52, 0.24),
 		"water": Color(0.11, 0.50, 0.56),
 		"bridge": Color(0.58, 0.47, 0.32),
+		"shore": Color(0.72, 0.58, 0.34),
 		"rock_sprite": "rock_desert",
 		"tree_sprite": "tree_palm"
 	}

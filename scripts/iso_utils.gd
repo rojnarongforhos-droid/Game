@@ -11,8 +11,8 @@ static var _tex_cache: Dictionary = {}
 
 # Building sprite width relative to the footprint diamond width
 const BUILDING_SPRITE_SCALE: Dictionary = {
-	"conyard": 1.12, "power": 1.08, "refinery": 1.02, "barracks": 1.1,
-	"war_factory": 1.06, "radar": 1.08, "pillbox": 1.3, "prism_tower": 1.05
+	"conyard": 1.04, "power": 1.0, "refinery": 0.98, "barracks": 1.0,
+	"war_factory": 1.0, "radar": 1.0, "pillbox": 1.15, "prism_tower": 1.05
 }
 # Unit sprite on-screen width in pixels
 const UNIT_SPRITE_WIDTH: Dictionary = {

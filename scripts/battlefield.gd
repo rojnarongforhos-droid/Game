@@ -33,6 +33,14 @@ var _win_check_timer: float = 2.0
 var _game_over_emitted: bool = false
 var _last_click_msec: int = 0
 var _last_clicked_unit: int = -1
+var _ore_dirty: bool = true
+var _ore_tex_timer: float = 0.0
+var ore_origin := PackedInt32Array()
+var _sim_tick: int = 0
+
+var terrain_layer: TerrainLayer = null
+var fog_layer: FogLayer = null
+var top_layer: TopLayer = null
 
 var ai_commander := AICommander.new()
 
@@ -56,6 +64,18 @@ var _cam_target_zoom: float = 0.98
 
 func _ready() -> void:
 	NetManager.remote_command_received.connect(_on_remote_command)
+	terrain_layer = TerrainLayer.new()
+	terrain_layer.show_behind_parent = true
+	add_child(terrain_layer)
+	fog_layer = FogLayer.new()
+	add_child(fog_layer)
+	top_layer = TopLayer.new()
+	top_layer.bf = self
+	add_child(top_layer)
+
+
+func mark_ore_dirty() -> void:
+	_ore_dirty = true
 
 
 func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, start_credits: int = 5000, map_id: int = 0) -> void:
@@ -90,8 +110,14 @@ func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, 
 		}
 
 	_generate_map(seed_val)
+	ore_origin = ore_grid.duplicate()
+	_sim_tick = 0
 	_spawn_starting_forces()
 	_update_fog_of_war()
+	if terrain_layer != null:
+		terrain_layer.setup(self)
+		fog_layer.setup(self)
+	_ore_dirty = false
 
 	if not is_multiplayer:
 		var enemy_t: int = 2 if local_team == 1 else 1
@@ -120,6 +146,8 @@ func _generate_map(seed_val: int) -> void:
 	astar.region = Rect2i(0, 0, MAP_W, MAP_H)
 	astar.cell_size = Vector2(1, 1)
 	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
+	astar.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	astar.update()
 
 	MapCatalog.build_map(self, current_map_id, seed_val)
@@ -144,6 +172,34 @@ func _paint_ore_patch(center: Vector2i, rad: int, amount: int, o_type: int) -> v
 				if terrain_grid[idx] in [0, 5]:
 					ore_grid[idx] = amount
 					ore_type_grid[idx] = o_type
+
+
+func _regrow_ore() -> void:
+	# Ore fields slowly regrow toward their original richness and creep back into mined-out cells
+	_sim_tick += 1
+	var changed: bool = false
+	for y in range(1, MAP_H - 1):
+		for x in range(1, MAP_W - 1):
+			var idx: int = y * MAP_W + x
+			var origin: int = ore_origin[idx]
+			if origin <= 0:
+				continue
+			var cur: int = ore_grid[idx]
+			if cur > 0:
+				if cur < origin:
+					ore_grid[idx] = mini(origin, cur + 30)
+					changed = true
+			else:
+				# Reseed from a rich neighbour (deterministic pseudo-random for lockstep multiplayer)
+				var h: int = absi((x * 73856093) ^ (y * 19349663) ^ (_sim_tick * 83492791)) % 100
+				if h < 18:
+					for nb in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+						if ore_grid[(y + nb.y) * MAP_W + x + nb.x] > 160 and occ_grid[idx] == -1:
+							ore_grid[idx] = 60
+							changed = true
+							break
+	if changed:
+		_ore_dirty = true
 
 
 func _spawn_starting_forces() -> void:
@@ -185,9 +241,19 @@ func _process(delta: float) -> void:
 		_update_fog_of_war()
 
 	_regrow_timer += delta
-	if _regrow_timer >= 14.0:
+	if _regrow_timer >= 5.0:
 		_regrow_timer = 0.0
-		_paint_ore_patch(Vector2i(25, 25), 2, 300, 2)
+		_regrow_ore()
+
+	_ore_tex_timer -= delta
+	if _ore_dirty and _ore_tex_timer <= 0.0 and terrain_layer != null:
+		_ore_tex_timer = 0.4
+		_ore_dirty = false
+		terrain_layer.refresh_ore(self)
+	if fog_layer != null:
+		fog_layer.tick(self, delta)
+	if top_layer != null:
+		top_layer.queue_redraw()
 
 	_win_check_timer -= delta
 	if _win_check_timer <= 0.0 and not _game_over_emitted:
@@ -225,6 +291,7 @@ func _update_production(team: int, delta: float) -> void:
 	# Building construction progress
 	if st["building_prog_id"] != "" and st["ready_building"] == "":
 		if not team_has_building(team, "conyard"):
+			st["credits"] = int(st["credits"]) + int(GameData.BUILDINGS[st["building_prog_id"]]["cost"])
 			st["building_prog_id"] = ""
 			st["building_prog_t"] = 0.0
 		else:
@@ -245,6 +312,9 @@ func _update_production(team: int, delta: float) -> void:
 		var u_def: Dictionary = GameData.UNITS[u_id]
 		var prod_b: String = u_def["producer"]
 		if not team_has_building(team, prod_b):
+			# Producer lost: refund everything that was queued for it
+			for q_id in uq:
+				st["credits"] = int(st["credits"]) + int(GameData.UNITS[q_id]["cost"])
 			uq.clear()
 			st["unit_prog_t"] = 0.0
 			return
@@ -342,11 +412,16 @@ func execute_command(cmd: Dictionary) -> void:
 			var ids: Array = cmd.get("unit_ids", [])
 			var dest := Vector2(float(cmd["gx"]), float(cmd["gy"]))
 			var is_atk: bool = (kind == "attack_move")
-			for i in range(ids.size()):
+			var n_ids: int = ids.size()
+			var cols: int = maxi(1, int(ceil(sqrt(float(n_ids)))))
+			for i in range(n_ids):
 				var uid2: int = int(ids[i])
 				if units.has(uid2) and units[uid2]["team"] == team:
 					var u2: Dictionary = units[uid2]
-					var spread := Vector2((i % 3 - 1) * 0.65, (int(i / 3) - 1) * 0.65) if ids.size() > 1 else Vector2.ZERO
+					var spread := Vector2.ZERO
+					if n_ids > 1:
+						var fspace: float = 1.6 if bool(u2["flying"]) else 0.85
+						spread = Vector2(float(i % cols) - float(cols - 1) * 0.5, float(int(i / cols)) - float(int((n_ids - 1) / cols)) * 0.5) * fspace
 					u2["target_ref"] = {}
 					u2["attack_move"] = is_atk
 					if u2["type"] == "miner":
@@ -526,6 +601,9 @@ func spawn_unit(u_type: String, team: int, pos: Vector2) -> int:
 		"target_ref": {},
 		"attack_move": false,
 		"cargo": 0,
+		"cargo_value": 0,
+		"speed_cur": 0.0,
+		"repath_t": 0.0,
 		"miner_state": "idle"
 	}
 	return uid
@@ -541,12 +619,52 @@ func assign_unit_path(u: Dictionary, target_pos: Vector2) -> void:
 	if astar.is_point_solid(end_c):
 		end_c = _find_nearest_walkable_cell(end_c)
 	var id_path: Array[Vector2i] = astar.get_id_path(start_c, end_c)
-	var pts: Array = []
+	var raw: Array = []
 	for i in range(1, id_path.size()):
-		pts.append(Vector2(id_path[i]) + Vector2(0.5, 0.5))
-	if pts.is_empty() and not astar.is_point_solid(end_c):
-		pts.append(Vector2(end_c) + Vector2(0.5, 0.5))
-	u["path"] = pts
+		raw.append(Vector2(id_path[i]) + Vector2(0.5, 0.5))
+	if raw.is_empty() and not astar.is_point_solid(end_c):
+		raw.append(Vector2(end_c) + Vector2(0.5, 0.5))
+	# Final waypoint: keep the sub-cell formation offset when the spot is walkable
+	if not raw.is_empty() and end_c == Vector2i(int(clamped.x), int(clamped.y)):
+		raw[raw.size() - 1] = clamped
+	u["path"] = _smooth_path(u["pos"], raw)
+
+
+# String-pulling: drop intermediate grid waypoints that have clear line of sight,
+# so units drive in straight diagonal lines instead of zig-zagging cell by cell.
+func _smooth_path(start: Vector2, pts: Array) -> Array:
+	if pts.size() <= 2:
+		return pts
+	var out: Array = []
+	var anchor: Vector2 = start
+	var i: int = 0
+	while i < pts.size():
+		var far: int = i
+		var j: int = i + 1
+		while j < pts.size() and j <= i + 12:
+			if _has_clear_line(anchor, pts[j]):
+				far = j
+			j += 1
+		out.append(pts[far])
+		anchor = pts[far]
+		i = far + 1
+	return out
+
+
+func _has_clear_line(a: Vector2, b: Vector2) -> bool:
+	var d: Vector2 = b - a
+	var dist: float = d.length()
+	if dist < 0.01:
+		return true
+	var steps: int = int(ceil(dist / 0.2))
+	var perp: Vector2 = Vector2(-d.y, d.x) / dist * 0.32
+	for s_i in range(1, steps + 1):
+		var p: Vector2 = a + d * (float(s_i) / float(steps))
+		for off in [Vector2.ZERO, perp, -perp]:
+			var c := Vector2i(int(floor(p.x + off.x)), int(floor(p.y + off.y)))
+			if not _is_valid_cell(c) or astar.is_point_solid(c):
+				return false
+	return true
 
 
 func _find_nearest_walkable_cell(c: Vector2i) -> Vector2i:
@@ -766,9 +884,8 @@ func _handle_camera_keys(delta: float) -> void:
 		pan.y += 1.0
 	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
 		pan.x -= 1.0
-	if Input.is_key_pressed(KEY_D) and selected_unit_ids.is_empty() or Input.is_key_pressed(KEY_RIGHT):
-		if Input.is_key_pressed(KEY_RIGHT) or not _selection_has_mcv():
-			pan.x += 1.0
+	if Input.is_key_pressed(KEY_RIGHT) or (Input.is_key_pressed(KEY_D) and not _selection_has_mcv()):
+		pan.x += 1.0
 
 	if pan.length_squared() > 0.0:
 		_cam_target_pos += pan.normalized() * (640.0 / maxf(_cam_target_zoom, 0.4)) * delta

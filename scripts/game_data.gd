@@ -11,6 +11,7 @@ const BUILDINGS: Dictionary = {
 		"size": Vector2i(3, 3),
 		"power": 50,
 		"sight": 8,
+		"armor": "building",
 		"requires": [],
 		"desc": "ศูนย์บัญชาการหลัก ใช้ปลดล็อกการสร้างฐานทั้งหมด"
 	},
@@ -24,6 +25,7 @@ const BUILDINGS: Dictionary = {
 		"size": Vector2i(2, 2),
 		"power": 100,
 		"sight": 6,
+		"armor": "building",
 		"requires": ["conyard"],
 		"desc": "ผลิตไฟฟ้า +100 หน่วย หากไฟตกจะผลิตช้าและป้อมแสงหยุดยิง"
 	},
@@ -37,6 +39,7 @@ const BUILDINGS: Dictionary = {
 		"size": Vector2i(3, 3),
 		"power": -30,
 		"sight": 7,
+		"armor": "building",
 		"requires": ["conyard", "power"],
 		"desc": "หลอมแร่เป็นเงิน แถมฟรีรถขุดแร่ 1 คันทันทีเมื่อวางเสร็จ!"
 	},
@@ -50,6 +53,7 @@ const BUILDINGS: Dictionary = {
 		"size": Vector2i(2, 2),
 		"power": -20,
 		"sight": 6,
+		"armor": "building",
 		"requires": ["conyard", "power"],
 		"desc": "ฝึกทหารราบปืนกลและพลจรวดต่อสู้อากาศยาน"
 	},
@@ -63,6 +67,7 @@ const BUILDINGS: Dictionary = {
 		"size": Vector2i(3, 3),
 		"power": -40,
 		"sight": 7,
+		"armor": "building",
 		"requires": ["conyard", "refinery"],
 		"desc": "ผลิตรถขุดแร่ รถถังหลัก รถยิงแสง และรถฐานแม่ MCV"
 	},
@@ -76,6 +81,7 @@ const BUILDINGS: Dictionary = {
 		"size": Vector2i(2, 2),
 		"power": -50,
 		"sight": 10,
+		"armor": "building",
 		"requires": ["conyard", "war_factory"],
 		"desc": "เปิดเรดาร์เต็มรูปแบบ และปลดล็อกรถ Prism กับบอลลูน Kirov!"
 	},
@@ -89,6 +95,7 @@ const BUILDINGS: Dictionary = {
 		"size": Vector2i(1, 1),
 		"power": -15,
 		"sight": 7,
+		"armor": "building",
 		"attack_range": 5.5,
 		"damage": 22.0,
 		"fire_rate": 0.45,
@@ -108,7 +115,8 @@ const BUILDINGS: Dictionary = {
 		"size": Vector2i(1, 1),
 		"power": -60,
 		"sight": 8,
-		"attack_range": 7.5,
+		"armor": "building",
+		"attack_range": 8.0,
 		"damage": 115.0,
 		"fire_rate": 1.65,
 		"anti_air": true,
@@ -130,8 +138,9 @@ const UNITS: Dictionary = {
 		"hp": 130,
 		"speed": 2.3,
 		"sight": 6,
+		"armor": "infantry",
 		"attack_range": 4.5,
-		"damage": 16.0,
+		"damage": 15.0,
 		"fire_rate": 0.55,
 		"flying": false,
 		"anti_air": false,
@@ -150,8 +159,9 @@ const UNITS: Dictionary = {
 		"hp": 145,
 		"speed": 2.1,
 		"sight": 7,
+		"armor": "infantry",
 		"attack_range": 6.2,
-		"damage": 38.0,
+		"damage": 36.0,
 		"fire_rate": 1.15,
 		"flying": false,
 		"anti_air": true,
@@ -170,6 +180,7 @@ const UNITS: Dictionary = {
 		"hp": 650,
 		"speed": 2.1,
 		"sight": 6,
+		"armor": "vehicle",
 		"attack_range": 0.0,
 		"damage": 0.0,
 		"fire_rate": 1.0,
@@ -187,9 +198,10 @@ const UNITS: Dictionary = {
 		"producer": "war_factory",
 		"cost": 750,
 		"build_time": 5.0,
-		"hp": 480,
+		"hp": 520,
 		"speed": 2.4,
 		"sight": 7,
+		"armor": "vehicle",
 		"attack_range": 5.5,
 		"damage": 58.0,
 		"fire_rate": 1.25,
@@ -210,12 +222,13 @@ const UNITS: Dictionary = {
 		"hp": 320,
 		"speed": 2.0,
 		"sight": 8,
-		"attack_range": 8.2,
-		"damage": 105.0,
+		"armor": "vehicle",
+		"attack_range": 7.2,
+		"damage": 95.0,
 		"fire_rate": 1.9,
 		"flying": false,
 		"anti_air": false,
-		"splash": 1.4,
+		"splash": 1.0,
 		"weapon_fx": "prism",
 		"requires": ["war_factory", "radar"],
 		"desc": "ยิงลำแสงระยะไกล ชิ่งกระจายความเสียหายรอบเป้าหมาย!"
@@ -228,8 +241,9 @@ const UNITS: Dictionary = {
 		"cost": 2000,
 		"build_time": 10.0,
 		"hp": 1400,
-		"speed": 1.45,
+		"speed": 1.35,
 		"sight": 8,
+		"armor": "air",
 		"attack_range": 2.6,
 		"damage": 240.0,
 		"fire_rate": 2.2,
@@ -250,6 +264,7 @@ const UNITS: Dictionary = {
 		"hp": 900,
 		"speed": 1.6,
 		"sight": 7,
+		"armor": "vehicle",
 		"attack_range": 0.0,
 		"damage": 0.0,
 		"fire_rate": 1.0,
@@ -261,6 +276,21 @@ const UNITS: Dictionary = {
 		"desc": "กดปุ่ม [D] หรือดับเบิลคลิกเพื่อกางเป็นฐานแม่ (ConYard) แห่งใหม่"
 	}
 }
+
+# Weapon effectiveness vs armor class (RA2-style "Verses" table)
+const WEAPON_VS_ARMOR: Dictionary = {
+	"mgun":   {"infantry": 1.0,  "vehicle": 0.3,  "air": 0.5,  "building": 0.25},
+	"cannon": {"infantry": 0.45, "vehicle": 1.0,  "air": 0.0,  "building": 0.75},
+	"rocket": {"infantry": 0.4,  "vehicle": 0.95, "air": 1.25, "building": 0.55},
+	"prism":  {"infantry": 1.0,  "vehicle": 0.8,  "air": 0.85, "building": 1.0},
+	"bomb":   {"infantry": 0.9,  "vehicle": 1.0,  "air": 0.0,  "building": 1.4}
+}
+
+
+static func weapon_mult(fx: String, armor: String) -> float:
+	var row: Dictionary = WEAPON_VS_ARMOR.get(fx, {})
+	return float(row.get(armor, 1.0))
+
 
 const BUILD_ORDER_TABS: Dictionary = {
 	"building": ["power", "refinery", "barracks", "war_factory", "radar"],
