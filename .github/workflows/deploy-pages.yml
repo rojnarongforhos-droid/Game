@@ -42,7 +42,17 @@ jobs:
         run: |
           mkdir -p build/web
           /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --import || true
-          /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --export-release "Web" build/web/index.html
+          # Unique file names per commit so browsers/CDN never serve a stale game (.pck/.wasm/.js)
+          BUILD_ID="rh-${GITHUB_SHA::8}"
+          /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 --headless --export-release "Web" "build/web/${BUILD_ID}.html"
+          cat > build/web/index.html <<HTML
+          <!DOCTYPE html><html><head><meta charset="utf-8">
+          <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+          <title>Red Horizon: Tactical Command</title>
+          <script>location.replace("${BUILD_ID}.html" + location.search + location.hash);</script>
+          </head><body style="background:#0d121a;color:#ccc;font-family:sans-serif">
+          <a href="${BUILD_ID}.html">กดที่นี่เพื่อเข้าเล่นเกม</a></body></html>
+          HTML
           touch build/web/.nojekyll
           ls -lh build/web
 

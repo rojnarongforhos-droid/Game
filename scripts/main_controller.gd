@@ -173,6 +173,9 @@ func _build_main_menu() -> void:
 	_profile_lbl = Label.new()
 	_profile_lbl.text = "สถานะบัญชี: ยังไม่ได้เข้าสู่ระบบ"
 	_profile_lbl.add_theme_font_size_override("font_size", 13)
+	_profile_lbl.clip_text = true
+	_profile_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_profile_lbl.custom_minimum_size = Vector2(420, 0)
 	_profile_lbl.add_theme_color_override("font_color", Color(0.55, 0.92, 0.78))
 	title_v.add_child(_profile_lbl)
 
@@ -232,6 +235,9 @@ func _build_main_menu() -> void:
 	map_hdr.add_child(map_title)
 
 	_map_desc_lbl = Label.new()
+	_map_desc_lbl.clip_text = true
+	_map_desc_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_map_desc_lbl.custom_minimum_size = Vector2(200, 0)
 	_map_desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_map_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_map_desc_lbl.add_theme_font_size_override("font_size", 12)
@@ -296,6 +302,9 @@ func _build_main_menu() -> void:
 	c_title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.30))
 	c_hdr.add_child(c_title)
 	_country_desc_lbl = Label.new()
+	_country_desc_lbl.clip_text = true
+	_country_desc_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_country_desc_lbl.custom_minimum_size = Vector2(200, 0)
 	_country_desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_country_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_country_desc_lbl.add_theme_font_size_override("font_size", 12)
@@ -402,7 +411,7 @@ func _build_main_menu() -> void:
 	sp_box.add_child(spacer)
 
 	var start_sp_btn := Button.new()
-	start_sp_btn.text = "▶  เริ่มยุทธการทันที (LAUNCH BATTLE)"
+	start_sp_btn.text = "เริ่มยุทธการทันที (LAUNCH BATTLE)"
 	start_sp_btn.custom_minimum_size = Vector2(0, 48)
 	start_sp_btn.add_theme_font_size_override("font_size", 16)
 	_style_btn(start_sp_btn, Color(0.12, 0.42, 0.24), Color(0.38, 1.0, 0.62), 8)

@@ -147,8 +147,39 @@ func _write_payload(payload: Dictionary) -> void:
 		f.close()
 
 	if OS.has_feature("web"):
+		# Store base64 of the UTF-8 JSON. (The old code stored atob(...), a Latin-1 byte string,
+		# which corrupted Thai text a little more on every save/load round trip.)
 		var b64: String = Marshalls.utf8_to_base64(raw_json)
-		JavaScriptBridge.eval("try{ localStorage.setItem('%s', atob('%s')); }catch(e){}" % [LS_KEY, b64])
+		JavaScriptBridge.eval("try{ localStorage.setItem('%s', 'b64:%s'); }catch(e){}" % [LS_KEY, b64])
+
+
+# Undo repeated "UTF-8 bytes read as Latin-1" corruption from older saves.
+static func _repair_mojibake(text: String) -> String:
+	var cur: String = text
+	for _i in range(12):
+		var bytes := PackedByteArray()
+		var ok: bool = true
+		for i in range(cur.length()):
+			var code: int = cur.unicode_at(i)
+			if code > 255:
+				ok = false
+				break
+			bytes.append(code)
+		if not ok:
+			break
+		var dec: String = bytes.get_string_from_utf8()
+		if dec.is_empty() or dec == cur or dec.length() >= cur.length():
+			break
+		cur = dec
+	return cur
+
+
+static func _clean_name(n: String) -> String:
+	var fixed: String = _repair_mojibake(n)
+	# Still garbage (e.g. lost bytes)? fall back to something readable
+	if fixed.count("Ã") + fixed.count("Â") > 2:
+		return ""
+	return fixed.left(32)
 
 
 func _load_db() -> void:
@@ -156,6 +187,10 @@ func _load_db() -> void:
 	if OS.has_feature("web"):
 		var res = JavaScriptBridge.eval("try{ localStorage.getItem('%s') || ''; }catch(e){ ''; }" % LS_KEY)
 		raw_json = str(res)
+		if raw_json.begins_with("b64:"):
+			raw_json = Marshalls.base64_to_utf8(raw_json.substr(4))
+		else:
+			raw_json = _repair_mojibake(raw_json)
 
 	if raw_json.is_empty() and FileAccess.file_exists(SAVE_FILE):
 		raw_json = FileAccess.get_file_as_string(SAVE_FILE)
@@ -168,6 +203,12 @@ func _load_db() -> void:
 		var dict: Dictionary = parsed
 		if typeof(dict.get("accounts")) == TYPE_DICTIONARY:
 			accounts = dict["accounts"]
+			for k in accounts.keys():
+				var acc: Dictionary = accounts[k]
+				var nm: String = _clean_name(str(acc.get("display_name", "")))
+				if k == "admin" and nm == "":
+					nm = "ผู้บัญชาการสูงสุด (ADMIN)"
+				acc["display_name"] = nm if nm != "" else str(k)
 		var saved_u: String = str(dict.get("current_user", ""))
 		if saved_u != "" and accounts.has(saved_u):
 			current_user = saved_u
