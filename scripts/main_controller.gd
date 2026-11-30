@@ -8,6 +8,8 @@ extends Node
 var selected_map_id: int = 0
 var ai_difficulty: int = 1
 var start_credits_opt: int = 5000
+var selected_country: String = "usa"
+var _country_desc_lbl: Label
 
 var _mp_status_lbl: Label
 var _room_input: LineEdit
@@ -284,6 +286,52 @@ func _build_main_menu() -> void:
 
 	_refresh_map_cards(map_panels)
 
+	# 2b. Country / Nation selection (RA2 style: each nation has its own special unit)
+	var c_hdr := HBoxContainer.new()
+	c_hdr.add_theme_constant_override("separation", 10)
+	main_v.add_child(c_hdr)
+	var c_title := Label.new()
+	c_title.text = "เลือกประเทศ (สังกัดกองทัพ)"
+	c_title.add_theme_font_size_override("font_size", 14)
+	c_title.add_theme_color_override("font_color", Color(1.0, 0.86, 0.30))
+	c_hdr.add_child(c_title)
+	_country_desc_lbl = Label.new()
+	_country_desc_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_country_desc_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_country_desc_lbl.add_theme_font_size_override("font_size", 12)
+	_country_desc_lbl.add_theme_color_override("font_color", Color(0.72, 0.88, 1.0))
+	c_hdr.add_child(_country_desc_lbl)
+
+	var c_row := HBoxContainer.new()
+	c_row.add_theme_constant_override("separation", 8)
+	main_v.add_child(c_row)
+	var c_btns: Array[Button] = []
+	for c_id in GameData.COUNTRY_ORDER:
+		var cid: String = c_id
+		var cdef: Dictionary = GameData.COUNTRIES[cid]
+		var cb := Button.new()
+		cb.text = "      " + str(cdef["name_th"])
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.custom_minimum_size = Vector2(0, 34)
+		cb.add_theme_font_size_override("font_size", 13)
+		cb.tooltip_text = "%s (%s)\n%s" % [cdef["name_th"], "ฝ่ายพันธมิตร" if cdef["side"] == "allies" else "ฝ่ายโซเวียต", cdef["desc"]]
+		var fl := FlagIcon.new()
+		fl.country = cid
+		fl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fl.position = Vector2(8, 10)
+		fl.size = Vector2(22, 14)
+		cb.add_child(fl)
+		cb.pressed.connect(func():
+			selected_country = cid
+			Sfx.play("click")
+			_refresh_pill_group(c_btns, GameData.COUNTRY_ORDER.find(cid))
+			_refresh_country_desc()
+		)
+		c_row.add_child(cb)
+		c_btns.append(cb)
+	_refresh_pill_group(c_btns, GameData.COUNTRY_ORDER.find(selected_country))
+	_refresh_country_desc()
+
 	# 3. Two Main Command Decks (Singleplayer & Multiplayer)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 18)
@@ -468,6 +516,14 @@ func _build_main_menu() -> void:
 
 	_build_help_modal()
 	_build_login_modal()
+
+
+func _refresh_country_desc() -> void:
+	if _country_desc_lbl == null:
+		return
+	var cdef: Dictionary = GameData.COUNTRIES[selected_country]
+	var side_th: String = "พันธมิตร" if cdef["side"] == "allies" else "โซเวียต"
+	_country_desc_lbl.text = "ฝ่าย%s • %s" % [side_th, cdef["desc"]]
 
 
 func _refresh_map_cards(panels: Array[PanelContainer]) -> void:
@@ -780,7 +836,7 @@ func _on_match_started(seed_val: int, my_team: int) -> void:
 	var mp: bool = NetManager.current_mode != NetManager.Mode.SINGLEPLAYER
 	var start_c: int = 5000 if mp else start_credits_opt
 	var map_to_load: int = NetManager.selected_map_id if mp else selected_map_id
-	battlefield.start_battle(seed_val, my_team, mp, ai_difficulty, start_c, map_to_load)
+	battlefield.start_battle(seed_val, my_team, mp, ai_difficulty, start_c, map_to_load, selected_country)
 
 	hud.modulate.a = 0.0
 	hud.visible = true

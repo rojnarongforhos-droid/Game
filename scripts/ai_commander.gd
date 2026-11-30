@@ -24,6 +24,7 @@ func setup(ai_team: int, diff: int) -> void:
 	_wave_timer = [95.0, 70.0, 50.0][difficulty]
 	_wave_count = 0
 	_unit_roll = 0
+	_pending_unit = ""
 	_attack_ids.clear()
 	_home = Vector2(41, 9) if team == 2 else Vector2(9, 41)
 
@@ -97,20 +98,40 @@ func _do_economy_and_build(bf: Node) -> void:
 		return
 
 	# 3. Queue next structure if not currently building one
+	var saving: bool = false
 	if st["building_prog_id"] == "":
 		var desired_b: String = _choose_next_building(bf)
 		if desired_b != "" and bf.can_afford_and_unlock_building(team, desired_b):
 			bf.execute_command({"cmd": "start_building", "team": team, "b_type": desired_b})
+		elif desired_b != "" and bf.is_building_unlocked(team, desired_b) and str(GameData.BUILDINGS[desired_b]["category"]) == "building":
+			# Save up for key tech/economy structures instead of spamming cheap infantry
+			saving = _combat_units(bf).size() >= [4, 5, 6][difficulty]
 
-	_queue_units(bf, st)
+	if not saving:
+		_queue_units(bf, st)
+
+
+var _pending_unit: String = ""
 
 
 func _queue_units(bf: Node, st: Dictionary) -> void:
 	var max_q: int = [2, 3, 4][difficulty]
-	if st["unit_queue"].size() < max_q:
-		var desired_u: String = _choose_next_unit(bf)
-		if desired_u != "" and bf.can_afford_and_unlock_unit(team, desired_u):
-			bf.execute_command({"cmd": "queue_unit", "team": team, "u_type": desired_u})
+	if st["unit_queue"].size() >= max_q:
+		return
+	# Stick with the planned purchase until it is affordable (save up), unless it became impossible
+	if _pending_unit == "" or not bf.is_unit_unlocked(team, _pending_unit):
+		_pending_unit = _choose_next_unit(bf)
+	if _pending_unit == "":
+		return
+	var army: int = _combat_units(bf).size()
+	if bf.can_afford_and_unlock_unit(team, _pending_unit):
+		bf.execute_command({"cmd": "queue_unit", "team": team, "u_type": _pending_unit})
+		_pending_unit = ""
+	elif army < [3, 4, 4][difficulty]:
+		# Too few defenders to sit on cash: grab a cheap infantryman meanwhile
+		var inf: String = bf.basic_infantry(team)
+		if bf.can_afford_and_unlock_unit(team, inf):
+			bf.execute_command({"cmd": "queue_unit", "team": team, "u_type": inf})
 
 
 func _choose_next_building(bf: Node) -> String:
@@ -156,10 +177,7 @@ func _choose_next_unit(bf: Node) -> String:
 	var refs: int = bf.count_team_buildings(team, "refinery")
 	var has_wf: bool = bf.team_has_building(team, "war_factory")
 	if refs > 0 and has_wf and miners < mini(refs * 2, 4) and not bf.team_state[team]["unit_queue"].has("miner"):
-		# Save up for a harvester, but don't freeze army production while saving
-		if int(bf.team_state[team]["credits"]) >= 1000 or miners == 0 or _unit_roll % 2 == 0:
-			_unit_roll += 1
-			return "miner"
+		return "miner"
 
 	var has_rad: bool = bf.team_has_building(team, "radar")
 	var has_bar: bool = bf.team_has_building(team, "barracks")
@@ -187,20 +205,26 @@ func _choose_next_unit(bf: Node) -> String:
 
 	_unit_roll += 1
 	var r: int = _unit_roll % 10
+	var inf: String = bf.basic_infantry(team)
+	var special: String = str(GameData.COUNTRIES[bf.team_country(team)]["special"])
+	var heavy: String = "kirov" if GameData.country_side(bf.team_country(team)) == "soviet" else "prism_tank"
 
 	if has_bar and e_air > 0 and my_aa < e_air * 4:
 		return "rocketeer"
+	# Country special unit regularly when it is unlocked and affordable
+	if r in [2, 6] and bf.is_unit_unlocked(team, special):
+		return special
 	if has_wf and has_rad:
-		if difficulty >= 1 and r == 0 and credits >= 2400:
+		if heavy == "kirov" and difficulty >= 1 and r == 0:
 			return "kirov"
-		if (r in [1, 2] or e_inf > e_veh + 3) and credits >= 1250:
+		if heavy == "prism_tank" and (r == 1 or e_inf > e_veh + 3):
 			return "prism_tank"
-	if has_wf and (r in [3, 4, 5, 6] or (e_veh > e_inf and r == 7)):
+	if has_wf and (r in [3, 4, 5, 8] or (e_veh > e_inf and r == 7)):
 		return "tank"
 	if has_bar:
 		if e_veh > e_inf + 2:
 			return "rocketeer"
-		return "rocketeer" if (r % 3 == 0) else "gi"
+		return "rocketeer" if (r % 3 == 0) else inf
 	if has_wf:
 		return "tank"
 	return ""

@@ -3,6 +3,7 @@ extends Node2D
 
 signal hud_notice(message: String, col: Color)
 signal match_ended(victory: bool)
+signal roster_changed
 
 const MAP_W: int = 50
 const MAP_H: int = 50
@@ -78,7 +79,7 @@ func mark_ore_dirty() -> void:
 	_ore_dirty = true
 
 
-func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, start_credits: int = 5000, map_id: int = 0) -> void:
+func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, start_credits: int = 5000, map_id: int = 0, my_country: String = "usa", enemy_country: String = "") -> void:
 	local_team = my_team
 	is_multiplayer = mp_mode
 	current_map_id = clampi(map_id, 0, MapCatalog.MAPS.size() - 1)
@@ -93,8 +94,15 @@ func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, 
 	placing_building_type = ""
 	sell_mode = false
 
+	if not GameData.COUNTRIES.has(my_country):
+		my_country = "usa"
+	if enemy_country == "" or not GameData.COUNTRIES.has(enemy_country):
+		# Skirmish AI picks a different nation, deterministically from the match seed
+		var pool: Array = GameData.COUNTRY_ORDER.filter(func(c): return c != my_country)
+		enemy_country = str(pool[absi(seed_val) % pool.size()])
 	for t in [1, 2]:
 		team_state[t] = {
+			"country": my_country if t == my_team else enemy_country,
 			"credits": start_credits,
 			"power_gen": 0,
 			"power_use": 0,
@@ -126,7 +134,12 @@ func start_battle(seed_val: int, my_team: int, mp_mode: bool, ai_diff: int = 1, 
 	var home_cell := Vector2(9, 41) if local_team == 1 else Vector2(41, 9)
 	focus_camera_on_grid(home_cell, true)
 	var m_name: String = str(MapCatalog.get_map_def(current_map_id)["name_th"])
-	hud_notice.emit("แผนที่: %s • กด [D] หรือดับเบิลคลิก MCV เพื่อกางฐานแม่!" % m_name, Color(0.4, 0.95, 1.0))
+	var my_c: Dictionary = GameData.COUNTRIES[my_country]
+	var en_c: Dictionary = GameData.COUNTRIES[str(team_state[2 if local_team == 1 else 1]["country"])]
+	if is_multiplayer:
+		issue_player_command({"cmd": "set_country", "country": my_country})
+	roster_changed.emit()
+	hud_notice.emit("%s • สังกัด: %s  vs  %s • กด [D] กางฐานแม่!" % [m_name, my_c["name_th"], en_c["name_th"] if not is_multiplayer else "ศัตรู"], Color(0.4, 0.95, 1.0))
 
 
 func _generate_map(seed_val: int) -> void:
@@ -204,15 +217,19 @@ func _regrow_ore() -> void:
 
 func _spawn_starting_forces() -> void:
 	# Team 1 (Bottom-Left)
+	var inf1: String = basic_infantry(1)
+	var inf2: String = basic_infantry(2)
 	var mcv1 := spawn_unit("mcv", 1, Vector2(9.5, 40.5))
 	spawn_unit("tank", 1, Vector2(12.5, 39.5))
-	spawn_unit("gi", 1, Vector2(11.5, 42.5))
+	spawn_unit(inf1, 1, Vector2(11.5, 42.5))
+	spawn_unit(inf1, 1, Vector2(12.2, 41.6))
 	spawn_unit("rocketeer", 1, Vector2(8.5, 38.5))
 
 	# Team 2 (Top-Right)
 	var mcv2 := spawn_unit("mcv", 2, Vector2(40.5, 9.5))
 	spawn_unit("tank", 2, Vector2(37.5, 10.5))
-	spawn_unit("gi", 2, Vector2(38.5, 7.5))
+	spawn_unit(inf2, 2, Vector2(38.5, 7.5))
+	spawn_unit(inf2, 2, Vector2(37.8, 8.4))
 	spawn_unit("rocketeer", 2, Vector2(41.5, 11.5))
 
 	if local_team == 1:
@@ -448,6 +465,13 @@ func execute_command(cmd: Dictionary) -> void:
 
 		"admin_cheat":
 			_execute_admin_cheat(team, str(cmd.get("sub", "")))
+
+		"set_country":
+			var c_id: String = str(cmd.get("country", "usa"))
+			if GameData.COUNTRIES.has(c_id):
+				st["country"] = c_id
+				if team == local_team:
+					roster_changed.emit()
 
 
 func _execute_admin_cheat(team: int, sub: String) -> void:
@@ -768,7 +792,21 @@ func count_team_units(team: int, u_type: String) -> int:
 	return n
 
 
+func team_country(team: int) -> String:
+	return str(team_state[team].get("country", "usa"))
+
+
+func basic_infantry(team: int) -> String:
+	return "conscript" if GameData.country_side(team_country(team)) == "soviet" else "gi"
+
+
+func is_item_available(team: int, item_id: String) -> bool:
+	return GameData.is_item_available(team_country(team), item_id)
+
+
 func is_building_unlocked(team: int, b_type: String) -> bool:
+	if not is_item_available(team, b_type):
+		return false
 	for req in GameData.BUILDINGS[b_type]["requires"]:
 		if not team_has_building(team, req):
 			return false
@@ -776,6 +814,8 @@ func is_building_unlocked(team: int, b_type: String) -> bool:
 
 
 func is_unit_unlocked(team: int, u_type: String) -> bool:
+	if not is_item_available(team, u_type):
+		return false
 	for req in GameData.UNITS[u_type]["requires"]:
 		if not team_has_building(team, req):
 			return false

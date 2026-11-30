@@ -106,8 +106,8 @@ static func draw_world(bf: Node2D) -> void:
 		elif item["kind"] == "tree":
 			var td: Dictionary = item["data"]
 			var th: int = int(td["h"])
-			var tsc: float = 1.05 + float(th % 5) * 0.07
-			var tw: float = 74.0 * tsc
+			var tsc: float = 0.95 + float(th % 5) * 0.06
+			var tw: float = 62.0 * tsc
 			var tht: float = tw * float(ttex.get_height()) / float(ttex.get_width())
 			var sway: float = sin(anim_t * 1.6 + float(th % 31)) * 1.2
 			var tpos: Vector2 = td["pos"] + Vector2(float(th % 9) - 4.0, float((th / 9) % 5) - 2.0)
@@ -205,7 +205,7 @@ static func _draw_unit_entry(bf: Node2D, u: Dictionary, anim_t: float, is_air: b
 
 	var sel: bool = bf.selected_unit_ids.has(u["id"])
 	if sel:
-		var ring_pos: Vector2 = sp + (Vector2(0, -48.0) if is_air else Vector2(0, 2.0))
+		var ring_pos: Vector2 = sp + (Vector2(0, -IsoUtils.air_altitude(u["type"])) if is_air else Vector2(0, 2.0))
 		# Isometric elliptical selection ring
 		bf.draw_set_transform(ring_pos, 0.0, Vector2(1.0, 0.55))
 		bf.draw_arc(Vector2.ZERO, 18.0, 0, TAU, 24, Color(0.28, 1.0, 0.55, 0.92), 2.4)
@@ -223,11 +223,7 @@ static func _draw_unit_entry(bf: Node2D, u: Dictionary, anim_t: float, is_air: b
 	var ratio: float = clampf(float(u["hp"]) / float(u["max_hp"]), 0.0, 1.0)
 	var vis_r: float = clampf(float(u.get("vis_hp", u["hp"])) / float(u["max_hp"]), 0.0, 1.0)
 	if ratio < 0.99 or sel:
-		var top_off: float = 28.0
-		var tex: Texture2D = IsoUtils.get_sprite(u["type"], u["team"])
-		if tex != null:
-			var w: float = float(IsoUtils.UNIT_SPRITE_WIDTH.get(u["type"], 40.0))
-			top_off = w * float(tex.get_height()) / float(tex.get_width()) + (28.0 if is_air else -2.0)
+		var top_off: float = float(IsoUtils.UNIT_HP_OFFSET.get(u["type"], 34.0))
 		var hp_pos: Vector2 = sp + Vector2(0, -top_off - 4.0)
 		_draw_hp_bar(bf, hp_pos, 26.0, ratio, vis_r)
 
@@ -247,6 +243,28 @@ static func _draw_fx(bf: Node2D, fx: Dictionary) -> void:
 		"beam":
 			bf.draw_line(fx["from"], fx["to"], Color(0.25, 0.92, 1.0, t_ratio * 0.55), 6.5)
 			bf.draw_line(fx["from"], fx["to"], Color(0.95, 1.0, 1.0, t_ratio), 2.5)
+		"arc":
+			# Tesla lightning: jagged bolt that flickers every frame
+			var a0: Vector2 = fx["from"]
+			var a1: Vector2 = fx["to"]
+			var segs: int = 7
+			var pts := PackedVector2Array([a0])
+			var nrm: Vector2 = (a1 - a0).orthogonal().normalized()
+			for k in range(1, segs):
+				var tt: float = float(k) / float(segs)
+				pts.append(a0.lerp(a1, tt) + nrm * randf_range(-9.0, 9.0))
+			pts.append(a1)
+			bf.draw_polyline(pts, Color(0.35, 0.65, 1.0, t_ratio * 0.6), 6.0)
+			bf.draw_polyline(pts, Color(0.92, 0.97, 1.0, t_ratio), 2.0)
+			bf.draw_circle(a1, 7.0 * t_ratio, Color(0.6, 0.85, 1.0, t_ratio * 0.7))
+		"radbeam":
+			bf.draw_line(fx["from"], fx["to"], Color(0.35, 1.0, 0.25, t_ratio * 0.45), 7.0)
+			bf.draw_line(fx["from"], fx["to"], Color(0.85, 1.0, 0.6, t_ratio), 2.2)
+		"radpool":
+			bf.draw_set_transform(fx["pos"], 0.0, Vector2(1.0, 0.5))
+			bf.draw_circle(Vector2.ZERO, float(fx["radius"]), Color(0.35, 1.0, 0.2, t_ratio * 0.28))
+			bf.draw_arc(Vector2.ZERO, float(fx["radius"]), 0, TAU, 24, Color(0.6, 1.0, 0.3, t_ratio * 0.5), 1.5)
+			bf.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		"tracer":
 			var p: Vector2 = fx["from"].lerp(fx["to"], 1.0 - t_ratio)
 			bf.draw_line(p, p + (fx["to"] - fx["from"]).normalized() * 12.0, Color(1.0, 0.94, 0.42, t_ratio), 2.2)

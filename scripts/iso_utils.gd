@@ -19,11 +19,25 @@ const UNIT_SPRITE_WIDTH: Dictionary = {
 	"gi": 22.0, "rocketeer": 25.0, "tank": 60.0, "prism_tank": 58.0,
 	"miner": 62.0, "mcv": 76.0, "kirov": 112.0
 }
-# Unit animated sheet cell render width in pixels (includes padding for muzzle flashes/exhaust)
-const UNIT_SHEET_WIDTH: Dictionary = {
-	"gi": 46.0, "rocketeer": 48.0, "tank": 84.0, "prism_tank": 82.0,
-	"miner": 84.0, "mcv": 94.0, "kirov": 134.0
+# 3D-rendered unit sheets (tools/build_unit_models.py): 7 cols x 8 rows, rendered at 2x.
+# Ground contact point (y pixel inside a cell, at 2x) so the model's feet/tracks sit exactly on the unit position.
+const UNIT_SHEET_SCALE: float = 0.5
+const UNIT_ANCHOR_Y: Dictionary = {
+	"gi": 98.0, "conscript": 98.0, "rocketeer": 98.0, "sniper": 98.0, "seal": 98.0, "desolator": 98.0,
+	"tank": 108.0, "tank_destroyer": 108.0, "prism_tank": 108.0, "tesla_tank": 108.0, "miner": 108.0,
+	"mcv": 128.0, "kirov": 176.0, "black_eagle": 132.0
 }
+# Extra lift for aircraft on top of the altitude baked into their model
+const AIR_EXTRA_LIFT: Dictionary = {"kirov": 22.0, "black_eagle": 33.0}
+const UNIT_HP_OFFSET: Dictionary = {
+	"gi": 30.0, "conscript": 30.0, "rocketeer": 30.0, "sniper": 30.0, "seal": 30.0, "desolator": 32.0,
+	"tank": 30.0, "tank_destroyer": 26.0, "prism_tank": 40.0, "tesla_tank": 36.0, "miner": 30.0,
+	"mcv": 38.0, "kirov": 92.0, "black_eagle": 72.0
+}
+
+
+static func air_altitude(u_type: String) -> float:
+	return 48.0 if u_type == "kirov" else (56.0 if u_type == "black_eagle" else 0.0)
 
 
 static func get_unit_sheet(id: String, team: int) -> Texture2D:
@@ -295,26 +309,21 @@ static func draw_unit(canvas: CanvasItem, u_type: String, screen_pos: Vector2, f
 		var col: int = 0
 		if shoot_timer > 0.0:
 			col = 5 if shoot_timer > 0.16 else 6
-		elif is_moving or u_type == "kirov":
+		elif is_moving or u_type in ["kirov", "black_eagle"]:
 			col = 1 + (int(walk_phase) % 4)
-
-		var rw: float = float(UNIT_SHEET_WIDTH.get(u_type, 64.0))
-		var rh: float = rw * (fh / fw)
 		var src_rect := Rect2(float(col) * fw, float(dir_row) * fh, fw, fh)
-
-		if u_type == "kirov":
-			draw_shadow(canvas, screen_pos + Vector2(0, 4), rw * 0.30, rw * 0.11, 0.30)
-			var air_center := screen_pos + Vector2(0, -48.0 + sin(anim_time * 2.4) * 2.5)
-			var dest_air := Rect2(air_center + Vector2(-rw * 0.5, -rh * 0.52), Vector2(rw, rh))
-			canvas.draw_texture_rect_region(sheet, dest_air, src_rect)
-		else:
-			var sh_w: float = float(UNIT_SPRITE_WIDTH.get(u_type, 40.0))
-			draw_shadow(canvas, screen_pos + Vector2(0, 3), sh_w * 0.40, sh_w * 0.15, 0.38)
-			var y_anchor: float = 9.0 if u_type in ["gi", "rocketeer"] else 14.0
-			var dest_gnd := Rect2(screen_pos + Vector2(-rw * 0.5, -rh + y_anchor), Vector2(rw, rh))
-			canvas.draw_texture_rect_region(sheet, dest_gnd, src_rect)
-			if u_type == "miner" and cargo_ratio > 0.05:
-				canvas.draw_rect(Rect2(screen_pos + Vector2(-12, 9), Vector2(24.0 * clampf(cargo_ratio, 0.0, 1.0), 3)), Color(1.0, 0.84, 0.15))
+		var dw: float = fw * UNIT_SHEET_SCALE
+		var dh: float = fh * UNIT_SHEET_SCALE
+		var ay: float = float(UNIT_ANCHOR_Y.get(u_type, fh * 0.7)) * UNIT_SHEET_SCALE
+		var anchor: Vector2 = screen_pos
+		if AIR_EXTRA_LIFT.has(u_type):
+			# Aircraft: soft shadow on the ground, model floating above with a gentle bob
+			var alt: float = air_altitude(u_type)
+			draw_shadow(canvas, screen_pos + Vector2(0, 3), dw * 0.26, dw * 0.09, 0.28)
+			anchor = screen_pos + Vector2(0, -float(AIR_EXTRA_LIFT[u_type]) + sin(anim_time * 2.4) * 2.5 * (alt / 48.0))
+		canvas.draw_texture_rect_region(sheet, Rect2(anchor + Vector2(-dw * 0.5, -ay), Vector2(dw, dh)), src_rect)
+		if u_type == "miner" and cargo_ratio > 0.05:
+			canvas.draw_rect(Rect2(screen_pos + Vector2(-12, 9), Vector2(24.0 * clampf(cargo_ratio, 0.0, 1.0), 3)), Color(1.0, 0.84, 0.15))
 		return
 
 	var utex: Texture2D = get_sprite(u_type, team)

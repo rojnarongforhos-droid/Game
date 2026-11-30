@@ -346,7 +346,24 @@ static func _fire_weapon(bf: Node2D, attacker_team: int, from_sp: Vector2, tgt: 
 			_apply_damage_at(bf, attacker_team, chain_tgt, dmg * 0.55, 0.0, fx_type, attacker)
 		if seen:
 			Sfx.play("prism", -3.0)
-	elif fx_type == "mgun":
+	elif fx_type == "tesla":
+		bf.effects.append({"kind": "arc", "from": from_sp, "to": tgt_sp, "ttl": 0.22, "max_ttl": 0.22, "seed": randi() % 1000})
+		bf.spawn_explosion(tgt_sp, 9.0)
+		_apply_damage_at(bf, attacker_team, tgt, dmg, splash, fx_type, attacker)
+		if seen:
+			Sfx.play("tesla", -4.0)
+	elif fx_type == "rad":
+		bf.effects.append({"kind": "radbeam", "from": from_sp, "to": tgt_sp, "ttl": 0.32, "max_ttl": 0.32})
+		bf.effects.append({"kind": "radpool", "pos": tgt_sp + Vector2(0, 8), "radius": splash * 30.0, "ttl": 1.1, "max_ttl": 1.1})
+		_apply_damage_at(bf, attacker_team, tgt, dmg, splash, fx_type, attacker)
+		if seen:
+			Sfx.play("rad", -5.0)
+	elif fx_type == "sniper":
+		bf.effects.append({"kind": "tracer", "from": from_sp, "to": tgt_sp, "ttl": 0.08, "max_ttl": 0.08})
+		_apply_damage_at(bf, attacker_team, tgt, dmg, splash, fx_type, attacker)
+		if seen:
+			Sfx.play("sniper", -3.0)
+	elif fx_type == "mgun" or fx_type == "seal":
 		bf.effects.append({"kind": "tracer", "from": from_sp, "to": tgt_sp, "ttl": 0.10, "max_ttl": 0.10})
 		_apply_damage_at(bf, attacker_team, tgt, dmg, splash, fx_type, attacker)
 		if seen:

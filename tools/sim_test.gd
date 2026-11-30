@@ -8,7 +8,10 @@ func _ready() -> void:
 	var bf: Battlefield = main_node.get_node("Battlefield")
 	for map_id in range(3):
 		for diff in [1, 2]:
-			bf.start_battle(1234 + map_id, 1, true, diff, 5000, map_id)
+			var c1: String = GameData.COUNTRY_ORDER[(map_id * 2 + diff) % 6]
+			var c2: String = GameData.COUNTRY_ORDER[(map_id * 2 + diff + 3) % 6]
+			bf.start_battle(1234 + map_id, 1, true, diff, 5000, map_id, c1, c2)
+			print("  %s vs %s" % [c1, c2])
 			var ai1 := AICommander.new()
 			var ai2 := AICommander.new()
 			ai1.setup(1, diff)
@@ -28,10 +31,19 @@ func _ready() -> void:
 					print("  map%d d%d t=%3ds  $%d/$%d  bld %d/%d  units %d/%d" % [map_id, diff, int(t),
 						bf.team_state[1]["credits"], bf.team_state[2]["credits"],
 						_cnt(bf.buildings, 1), _cnt(bf.buildings, 2), _cnt(bf.units, 1), _cnt(bf.units, 2)])
+					print("      ", _types(bf))
 			bf.match_ended.disconnect(cb)
 			print("MAP %d DIFF %d -> %s at t=%ds (real %dms)" % [map_id, diff, ("team1 wins" if ended[1] else "team2 wins") if ended[0] else "no winner", int(t), Time.get_ticks_msec() - t0])
 	print("SIM_DONE")
 	get_tree().quit()
+
+
+func _types(bf) -> String:
+	var out := {}
+	for u in bf.units.values():
+		var k: String = "%d:%s" % [u["team"], u["type"]]
+		out[k] = out.get(k, 0) + 1
+	return str(out)
 
 
 func _cnt(d: Dictionary, team: int) -> int:
