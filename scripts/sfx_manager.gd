@@ -41,6 +41,9 @@ func _ready() -> void:
 	_streams["kirov"] = _make_arpeggio([220.0, 277.0, 220.0, 165.0], 0.14)
 	_streams["ready"] = _make_arpeggio([523.0, 659.0, 784.0], 0.07)
 	_streams["error"] = _make_tone(210.0, 155.0, 0.14, 0.1)
+	_streams["tesla"] = _make_tone(1800.0, 240.0, 0.26, 0.55)
+	_streams["rad"] = _make_tone(260.0, 520.0, 0.30, 0.35)
+	_streams["sniper"] = _make_tone(900.0, 120.0, 0.16, 0.6)
 
 	_bgm_player.stream = _make_tactical_march_loop()
 	_apply_bgm_volume()

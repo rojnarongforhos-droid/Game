@@ -11,6 +11,8 @@ var _last_credits_int: int = -1
 var _credits_label: Label
 var _sel_label: Label
 var _radar_state_lbl: Label
+var _country_lbl: Label
+var _flag: FlagIcon
 var _power_label: Label
 var _power_bar: ProgressBar
 var _power_fill_style: StyleBoxFlat
@@ -33,6 +35,8 @@ func setup_hud(battlefield_ref: Battlefield) -> void:
 	bf = battlefield_ref
 	if not bf.hud_notice.is_connected(show_notice):
 		bf.hud_notice.connect(show_notice)
+	if not bf.roster_changed.is_connected(_on_roster_changed):
+		bf.roster_changed.connect(_on_roster_changed)
 	_build_ui()
 
 
@@ -210,12 +214,19 @@ func _build_ui() -> void:
 	var rad_hdr := HBoxContainer.new()
 	vbox.add_child(rad_hdr)
 
-	var rad_title := Label.new()
-	rad_title.text = "TACTICAL RADAR"
-	rad_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rad_title.add_theme_font_size_override("font_size", 11)
-	rad_title.add_theme_color_override("font_color", Color(0.58, 0.70, 0.84))
-	rad_hdr.add_child(rad_title)
+	rad_hdr.add_theme_constant_override("separation", 6)
+	_flag = FlagIcon.new()
+	_flag.custom_minimum_size = Vector2(22, 14)
+	_flag.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_flag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rad_hdr.add_child(_flag)
+
+	_country_lbl = Label.new()
+	_country_lbl.text = ""
+	_country_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_country_lbl.add_theme_font_size_override("font_size", 12)
+	_country_lbl.add_theme_color_override("font_color", Color(0.80, 0.90, 1.0))
+	rad_hdr.add_child(_country_lbl)
 
 	_radar_state_lbl = Label.new()
 	_radar_state_lbl.text = "LOCAL SENSOR"
@@ -357,6 +368,16 @@ func _build_ui() -> void:
 	_populate_tab_items()
 
 
+func _on_roster_changed() -> void:
+	if _grid_box == null:
+		return
+	if _flag != null and bf.team_state.has(bf.local_team):
+		var c_id: String = bf.team_country(bf.local_team)
+		_flag.country = c_id
+		_country_lbl.text = str(GameData.COUNTRIES[c_id]["name_th"])
+	_populate_tab_items()
+
+
 func _populate_tab_items() -> void:
 	for c in _grid_box.get_children():
 		c.queue_free()
@@ -375,6 +396,8 @@ func _populate_tab_items() -> void:
 	var is_struct_tab: bool = current_tab in ["building", "defense"]
 
 	for item_id in items:
+		if bf != null and bf.team_state.has(bf.local_team) and not bf.is_item_available(bf.local_team, item_id):
+			continue
 		var def: Dictionary = GameData.BUILDINGS[item_id] if is_struct_tab else GameData.UNITS[item_id]
 		var card_panel := PanelContainer.new()
 		card_panel.custom_minimum_size = Vector2(115, 108)
