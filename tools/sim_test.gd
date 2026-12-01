@@ -6,7 +6,7 @@ func _ready() -> void:
 	add_child(main_node)
 	await get_tree().process_frame
 	var bf: Battlefield = main_node.get_node("Battlefield")
-	for map_id in range(3):
+	for map_id in range(MapCatalog.MAPS.size()):
 		for diff in [1, 2]:
 			var c1: String = GameData.COUNTRY_ORDER[(map_id * 2 + diff) % 6]
 			var c2: String = GameData.COUNTRY_ORDER[(map_id * 2 + diff + 3) % 6]

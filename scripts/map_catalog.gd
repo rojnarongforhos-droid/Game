@@ -51,6 +51,21 @@ const MAPS: Array[Dictionary] = [
 		"shore": Color(0.72, 0.58, 0.34),
 		"rock_sprite": "rock_desert",
 		"tree_sprite": "tree_palm"
+	},
+	{
+		"id": 3,
+		"name_th": "4. หุบเขาลาวา (Volcanic Rift)",
+		"desc": "ที่ราบหินบะซอลต์ถูกแม่น้ำลาวา 2 สายผ่าแบ่ง มีสะพานเหล็กเยื้องกัน 4 จุด ที่ราบสูงกลางแผนที่เต็มไปด้วยเพชรม่วง!",
+		"thumb": "res://assets/maps/map_3.png",
+		"ground_a": Color(0.25, 0.22, 0.21),
+		"ground_b": Color(0.30, 0.26, 0.24),
+		"accent": Color(0.40, 0.33, 0.28),
+		"water": Color(0.95, 0.36, 0.06),
+		"bridge": Color(0.42, 0.42, 0.44),
+		"shore": Color(0.16, 0.13, 0.12),
+		"rock_sprite": "rock_basalt",
+		"tree_sprite": "tree_dead",
+		"lava": true
 	}
 ]
 
@@ -70,8 +85,10 @@ static func build_map(bf: Node2D, map_idx: int, seed_val: int) -> void:
 		_build_emerald_river(bf, mw, mh, rng)
 	elif idx_clamped == 1:
 		_build_arctic_permafrost(bf, mw, mh, rng)
-	else:
+	elif idx_clamped == 2:
 		_build_desert_oasis(bf, mw, mh, rng)
+	else:
+		_build_volcanic_rift(bf, mw, mh, rng)
 
 	# Ensure Team 1 (9,41) & Team 2 (40,9) base plateaus are 100% clear walkable ground
 	_clear_spawn_zone(bf, Vector2i(9, 41), 6)
@@ -184,3 +201,57 @@ static func _build_desert_oasis(bf: Node2D, mw: int, mh: int, rng: RandomNumberG
 	bf._paint_ore_patch(Vector2i(42, 17), 2, 540, 1)
 	bf._paint_ore_patch(Vector2i(18, 25), 2, 700, 2)
 	bf._paint_ore_patch(Vector2i(31, 24), 2, 700, 2)
+
+
+static func _build_volcanic_rift(bf: Node2D, mw: int, mh: int, rng: RandomNumberGenerator) -> void:
+	# Two lava rivers run parallel to the main diagonal (x - y = -9 and x - y = +9), walling off a
+	# central gem plateau. Each river has 2 bridges, staggered so the shortest route is never straight.
+	# The layout is point-symmetric: (x, y) -> (W-1-x, H-1-y) maps one river and its bridges onto the other.
+	var bridges := {-9: [30, 74], 9: [24, 68]}   # river offset -> bridge positions along x + y
+	for y in range(mh):
+		for x in range(mw):
+			var d: int = x - y
+			var s: int = x + y
+			for c in bridges.keys():
+				var off: int = abs(d - int(c))
+				if off <= 1:
+					var on_bridge: bool = false
+					for b in bridges[c]:
+						if abs(s - int(b)) <= 2:
+							on_bridge = true
+					bf._set_terrain(x, y, 2 if on_bridge else 1)
+				elif off == 2 and bf.terrain_grid[y * mw + x] == 0:
+					bf._set_terrain(x, y, 5)   # scorched ash bank
+
+	# Small crater lake in the middle of the plateau
+	var center := Vector2(24.5, 24.5)
+	for y in range(20, 30):
+		for x in range(20, 30):
+			var dd: float = Vector2(x, y).distance_to(center)
+			if dd < 1.6:
+				bf._set_terrain(x, y, 1)
+			elif dd < 2.6 and bf.terrain_grid[y * mw + x] == 0:
+				bf._set_terrain(x, y, 5)
+
+	# Basalt boulders and dead trees, mirrored for fairness (kept off the rivers and base plateaus)
+	for _k in range(110):
+		var tx: int = rng.randi_range(2, 47)
+		var ty: int = rng.randi_range(2, 47)
+		if tx - ty >= -6 or bf.terrain_grid[ty * mw + tx] != 0:
+			continue
+		var prop_t: int = 3 if rng.randf() < 0.55 else 4
+		bf._set_terrain(tx, ty, prop_t)
+		bf._set_terrain(mw - 1 - tx, mh - 1 - ty, prop_t)
+	for p in [Vector2i(17, 20), Vector2i(23, 28)]:
+		bf._set_terrain(p.x, p.y, 3)
+		bf._set_terrain(mw - 1 - p.x, mh - 1 - p.y, 3)
+
+	# Gold near each base, a contested gold field by the first bridge, gems on the plateau
+	bf._paint_ore_patch(Vector2i(16, 42), 3, 560, 1)
+	bf._paint_ore_patch(Vector2i(5, 32), 2, 520, 1)
+	bf._paint_ore_patch(Vector2i(33, 7), 3, 560, 1)
+	bf._paint_ore_patch(Vector2i(44, 17), 2, 520, 1)
+	bf._paint_ore_patch(Vector2i(8, 20), 2, 600, 1)
+	bf._paint_ore_patch(Vector2i(41, 29), 2, 600, 1)
+	bf._paint_ore_patch(Vector2i(20, 24), 2, 700, 2)
+	bf._paint_ore_patch(Vector2i(29, 25), 2, 700, 2)

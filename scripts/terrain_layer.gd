@@ -20,6 +20,7 @@ uniform vec4 water_col : source_color;
 uniform vec4 bridge_col : source_color;
 uniform vec4 shore_col : source_color;
 uniform float snow = 0.0;
+uniform float lava = 0.0;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) {
@@ -76,9 +77,18 @@ void fragment() {
 	vec3 wc = mix(water_col.rgb * 1.25, water_col.rgb * 0.72, depth);
 	float rip = sin(g.x * 2.6 + TIME * 1.4 + sin(g.y * 1.9 + TIME * 0.8) * 1.6) * 0.5 + 0.5;
 	float rip2 = sin(g.y * 3.3 - TIME * 1.1 + sin(g.x * 2.2 - TIME * 0.6) * 1.3) * 0.5 + 0.5;
-	wc += vec3(0.10, 0.14, 0.16) * pow(rip * rip2, 5.0) * (0.5 + vnoise(g * 1.7 + TIME * 0.25));
+	if (lava > 0.5) {
+		// Lava: slow glowing flow under a cracked dark crust
+		float flow = fbm(g * 0.9 + vec2(TIME * 0.12, TIME * 0.07));
+		float crust = smoothstep(0.52, 0.7, fbm(g * 2.2 - vec2(TIME * 0.05, 0.0)));
+		wc = mix(water_col.rgb * (0.85 + 0.5 * flow), vec3(0.16, 0.08, 0.05), crust * 0.85);
+		wc += vec3(1.0, 0.75, 0.25) * pow(rip * rip2, 3.0) * 0.35 * (1.0 - crust);
+	} else {
+		wc += vec3(0.10, 0.14, 0.16) * pow(rip * rip2, 5.0) * (0.5 + vnoise(g * 1.7 + TIME * 0.25));
+	}
 	float foam = smoothstep(0.44, 0.5, wm) - smoothstep(0.5, 0.62, wm);
-	wc = mix(wc, vec3(0.86, 0.95, 1.0), clamp(foam * (0.45 + 0.25 * sin(TIME * 2.2 + n1 * 14.0)), 0.0, 1.0));
+	vec3 foam_col = lava > 0.5 ? vec3(1.0, 0.62, 0.16) : vec3(0.86, 0.95, 1.0);
+	wc = mix(wc, foam_col, clamp(foam * (0.45 + 0.25 * sin(TIME * 2.2 + n1 * 14.0)), 0.0, 1.0));
 	col = mix(col, wc, water);
 
 	// Bridge deck (crisp per-cell planks with dark edges)
@@ -142,6 +152,7 @@ func setup(bf: Node2D) -> void:
 	_mat.set_shader_parameter("bridge_col", mdef["bridge"])
 	_mat.set_shader_parameter("shore_col", mdef.get("shore", ga.lerp(Color(0.74, 0.66, 0.46), 0.6)))
 	_mat.set_shader_parameter("snow", 1.0 if ga.v > 0.85 else 0.0)
+	_mat.set_shader_parameter("lava", 1.0 if mdef.get("lava", false) else 0.0)
 
 	_ore_tex = null
 	refresh_ore(bf)
