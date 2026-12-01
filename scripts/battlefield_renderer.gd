@@ -111,7 +111,8 @@ static func draw_world(bf: Node2D) -> void:
 			var tht: float = tw * float(ttex.get_height()) / float(ttex.get_width())
 			var sway: float = sin(anim_t * 1.6 + float(th % 31)) * 1.2
 			var tpos: Vector2 = td["pos"] + Vector2(float(th % 9) - 4.0, float((th / 9) % 5) - 2.0)
-			IsoUtils.draw_shadow(bf, tpos + Vector2(4, 6), tw * 0.30, tw * 0.12, 0.28)
+			if str(mdef["tree_sprite"]) != "tree_dead":   # tree_dead (Blender render) has its shadow baked in
+				IsoUtils.draw_shadow(bf, tpos + Vector2(4, 6), tw * 0.30, tw * 0.12, 0.28)
 			_draw_tex_flip(bf, ttex, Rect2(tpos + Vector2(-tw * 0.5 + sway, -tht + 12.0 * tsc), Vector2(tw, tht)), (th & 2) == 2)
 		elif item["kind"] == "rock":
 			var rd: Dictionary = item["data"]
